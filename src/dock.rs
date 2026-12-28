@@ -1327,7 +1327,9 @@ unsafe extern "system" fn input_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         _ => {
             if msg == crate::taskbar_created() {
-                // O Explorer reiniciou: refaz a ocultação e a reserva de espaço.
+                // O Explorer abriu ou reiniciou: refaz a ocultação e a reserva de espaço, e relê os
+                // ícones, que podem ter falhado sem ele.
+                SetTimer(h, T_ICONS, 1500, None);
                 if taskbar::is_hidden() {
                     taskbar::hide();
                 }

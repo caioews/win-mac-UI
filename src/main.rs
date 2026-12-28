@@ -20,6 +20,7 @@ mod overflow;
 mod search;
 mod settings;
 mod spotlight;
+mod startup;
 mod status;
 mod taskbar;
 mod tray;
@@ -146,6 +147,7 @@ fn main() {
         genie::register_classes();
         settings::register_class();
         apply();
+        startup::relax();
         if !config::get().anything_on() {
             settings::open();
         }

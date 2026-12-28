@@ -911,6 +911,16 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                     b.ticks = (b.ticks + 1) % 15;
                     b.cfg.bar_network && b.ticks == 0
                 });
+                // Logo após o login, o serviço de som pode ainda não estar pronto.
+                with(|b| {
+                    if b.audio.is_none() && b.cfg.bar_volume {
+                        b.audio = Audio::new(h).ok();
+                        b.update();
+                    }
+                    if b._net.is_none() {
+                        b._net = NetWatch::new(h).ok();
+                    }
+                });
                 if read == Some(true) {
                     refresh_network(h);
                 }

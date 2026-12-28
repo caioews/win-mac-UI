@@ -56,16 +56,20 @@ pub fn is_hidden() -> bool {
 }
 
 pub fn hide() {
+    // No login, este programa pode abrir antes da barra; ela é ocultada assim que surgir.
+    let ready = !bars().is_empty();
+    // Se o arquivo já existe, uma execução anterior não restaurou: vale o estado dele.
+    if ready && !state_file().exists() && std::fs::write(state_file(), get_state().to_string()).is_err() {
+        return; // sem como lembrar o estado original, não mexe na barra
+    }
     if !is_hidden() {
-        // Se o arquivo já existe, uma execução anterior não restaurou: vale o estado dele.
-        if !state_file().exists() && std::fs::write(state_file(), get_state().to_string()).is_err() {
-            return; // sem como lembrar o estado original, não mexe na barra
-        }
         HIDDEN.store(true, Ordering::Relaxed);
         spawn_watchdog();
     }
-    set_state(ABS_AUTOHIDE);
-    rehide();
+    if ready {
+        set_state(ABS_AUTOHIDE);
+        rehide();
+    }
 }
 
 /// O Explorer às vezes reexibe a barra; isto a oculta de novo.

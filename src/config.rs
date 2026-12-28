@@ -17,6 +17,8 @@ pub struct Config {
     pub dock_enabled: bool,
     pub hide_taskbar: bool,
     pub start_with_windows: bool,
+    /// Abre antes dos outros programas, por uma tarefa agendada.
+    pub start_first: bool,
 
     pub icon_size: f32,
     pub spacing: f32,
@@ -105,6 +107,7 @@ impl Default for Config {
             dock_enabled: true,
             hide_taskbar: true,
             start_with_windows: false,
+            start_first: false,
             icon_size: 52.0,
             spacing: 6.0,
             zoom_enabled: true,

@@ -3,7 +3,7 @@
 use crate::config::{self, Config};
 use crate::gfx::{rgba, FONT};
 use crate::util::*;
-use crate::apps;
+use crate::{apps, startup};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use windows::core::{w as wide, Result, HSTRING, PCWSTR, PWSTR};
@@ -196,7 +196,10 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
                 Toggle(|c| &mut c.hide_taskbar),
                 on,
             )],
-            vec![("Iniciar com o Windows", "", Toggle(|c| &mut c.start_with_windows), true)],
+            vec![
+                ("Iniciar com o Windows", "", Toggle(|c| &mut c.start_with_windows), true),
+                ("Abrir antes dos outros programas", "Pede permissão de administrador", Toggle(|c| &mut c.start_first), c.start_with_windows),
+            ],
             vec![
                 ("Voltar aos valores padrão", "Mantém os programas fixados", Button("Restaurar", reset), true),
                 ("Encerrar e devolver a barra de tarefas", "", Button("Sair", crate::quit), true),
@@ -367,7 +370,7 @@ fn open_icons() {
 
 fn reset() {
     config::update(|c| {
-        *c = Config { pins: c.pins.take(), start_with_windows: c.start_with_windows, ..Default::default() };
+        *c = Config { pins: c.pins.take(), start_with_windows: c.start_with_windows, start_first: c.start_first, ..Default::default() };
     });
     config::save();
     crate::apply();
@@ -693,12 +696,15 @@ fn activate_hit(h: Hit) {
             let Some(r) = rows.get(i).filter(|r| r.on) else { return };
             match &r.ctl {
                 Ctl::Toggle(f) => {
-                    let before = config::get().start_with_windows;
+                    let before = config::get();
                     config::update(|c| *f(c) = !*f(c));
-                    let want = config::get().start_with_windows;
-                    if want != before && !set_autostart(want) {
-                        config::update(|c| c.start_with_windows = before);
-                        crate::error_box("O Windows não permitiu alterar o início automático.");
+                    let (old, new) = (startup::mode(&before), startup::mode(&config::get()));
+                    if let Err(e) = startup::change(hwnd, old, new) {
+                        config::update(|c| (c.start_with_windows, c.start_first) = (before.start_with_windows, before.start_first));
+                        if let startup::Fail::Error = e {
+                            crate::error_box("O Windows não permitiu alterar o início automático.");
+                        }
+                        theme_changed();
                     }
                     config::save();
                     crate::apply();
