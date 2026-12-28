@@ -1,0 +1,4 @@
+# Só é necessário com o compilador GNU, que não aceita acentos no caminho.
+# Copie para config.toml e troque pelo caminho que quiser.
+[build]
+target-dir = "C:/rust-target/mac-dock"
