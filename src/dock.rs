@@ -179,6 +179,27 @@ pub fn frame() -> bool {
     with(|d| d.frame()).unwrap_or(false)
 }
 
+/// Ícone de uma janela, para a animação gênio: centro, altura e largura, em pixels da tela.
+/// `None` se a dock não estiver nesse monitor.
+pub fn target(h: HWND, monitor: isize) -> Option<(f32, f32, f32)> {
+    with(|d| {
+        if d.mon.handle != monitor {
+            return None;
+        }
+        let own = class_name(h) == from_w(unsafe { settings::CLASS.as_wide() });
+        let i = d.items.iter().position(|i| i.windows.contains(&h) || (own && i.path == SETTINGS));
+        let (x, size) = match i.and_then(|i| d.slots.get(i)) {
+            Some(s) => (s.x + s.w / 2.0, s.size),
+            None => ((d.plate_x.0 + d.plate_x.1) / 2.0, d.geo.icon),
+        };
+        let g = d.geo;
+        let floor = d.plate_top() + g.plate_h - g.pad;
+        let bottom = d.mon.rect.bottom as f32;
+        Some((d.mon.rect.left as f32 + x, (bottom - g.h + floor - size / 2.0).min(bottom), size * 0.8))
+    })
+    .flatten()
+}
+
 /// Para a barra superior, que recebe do shell o aviso de tela cheia.
 pub fn check_fullscreen() {
     with(|d| d.check_fullscreen());
@@ -974,6 +995,7 @@ fn click(i: usize) {
         if wins.contains(&front) && !IsIconic(front).as_bool() {
             if wins.len() == 1 {
                 if minimizes {
+                    crate::genie::before_minimize(front);
                     let _ = ShowWindowAsync(front, SW_MINIMIZE);
                 }
             } else {

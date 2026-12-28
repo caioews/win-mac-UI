@@ -154,6 +154,7 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
                     ("Botões vermelho, amarelo e verde", "", Toggle(|c| &mut c.buttons_enabled), true),
                     ("Cinza nas janelas sem foco", "", Toggle(|c| &mut c.buttons_gray), on),
                 ],
+                vec![("Animação gênio ao minimizar", "Substitui a animação de janelas do Windows", Toggle(|c| &mut c.genie_enabled), true)],
                 vec![
                     ("Sem os botões", "", Text(list), on),
                     ("Adicionar programa", "", Button("Escolher…", add_exception), on),
@@ -676,6 +677,7 @@ fn activate_hit(h: Hit) {
             let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
         },
         Hit::Minimize => unsafe {
+            crate::genie::before_minimize(hwnd);
             let _ = ShowWindow(hwnd, SW_MINIMIZE);
         },
         Hit::Page(p) => {

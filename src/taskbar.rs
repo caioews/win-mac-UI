@@ -118,9 +118,10 @@ pub fn watchdog(pid: u32) {
             let _ = CloseHandle(h);
         }
     }
-    // Se outra dock já assumiu, ela cuida da barra e do cursor.
+    // Se outra dock já assumiu, ela cuida de tudo.
     if crate::find_running().is_none() {
         restore();
         crate::cursor::reload();
+        crate::genie::reload();
     }
 }

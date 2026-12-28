@@ -420,6 +420,9 @@ pub fn run(a: Action) {
             Action::Launch(p) => apps::launch(&p, ""),
             Action::Activate(h) => apps::activate(h),
             Action::Minimize(v) => {
+                if let [h] = v[..] {
+                    crate::genie::before_minimize(h);
+                }
                 for h in v {
                     let _ = ShowWindowAsync(h, SW_MINIMIZE);
                 }

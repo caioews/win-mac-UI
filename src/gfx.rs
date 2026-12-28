@@ -223,6 +223,14 @@ impl Gfx {
         })
     }
 
+    /// Imagem no tamanho original.
+    pub fn picture(&self, img: &Img) -> Result<CompositionSurfaceBrush> {
+        self.surface(img.w as f32, img.h as f32, |ctx| unsafe {
+            ctx.DrawBitmap(&bitmap(ctx, img)?, None, 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None);
+            Ok(())
+        })
+    }
+
     /// Imagem simples dentro de um quadrado, sem moldura.
     pub fn draw_at(&self, ctx: &ID2D1DeviceContext, img: &Img, x: f32, y: f32, side: f32) -> Result<()> {
         unsafe {

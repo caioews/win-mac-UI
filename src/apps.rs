@@ -294,7 +294,15 @@ pub fn launch(path: &str, args: &str) {
     }
 }
 
+/// Traz a janela para a frente; se estava minimizada, com a animação gênio.
 pub fn activate(h: HWND) {
+    if unsafe { IsIconic(h).as_bool() } && crate::genie::bring_back(h) {
+        return;
+    }
+    activate_now(h);
+}
+
+pub fn activate_now(h: HWND) {
     unsafe {
         if IsIconic(h).as_bool() {
             let _ = ShowWindowAsync(h, SW_RESTORE);

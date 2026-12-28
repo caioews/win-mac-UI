@@ -477,7 +477,7 @@ fn close(choice: Option<usize>, give_back: bool) {
     let Some(focus) = focus else { return };
     if let Some(h) = focus.filter(|h| !h.is_invalid()) {
         if choice.is_some() {
-            apps::activate(h);
+            apps::activate_now(h);
         } else {
             unsafe {
                 let _ = SetForegroundWindow(h);

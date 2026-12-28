@@ -164,6 +164,25 @@ pub fn overlay_of(h: HWND) -> Option<HWND> {
     with(|m| m.windows.get(&(h.0 as isize)).filter(|o| o.visible).map(|o| o.hwnd)).flatten()
 }
 
+/// Põe os botões já, sem esperar a conferência. `false` = ainda não apareceram.
+pub fn show_now(h: HWND) -> bool {
+    with(|m| {
+        if !m.wanted(h) {
+            return true;
+        }
+        if !m.windows.contains_key(&(h.0 as isize)) {
+            m.create(h);
+        }
+        // A espera é para a animação do Windows, que aqui não acontece.
+        if let Some(o) = m.windows.get_mut(&(h.0 as isize)) {
+            o.ready = Instant::now();
+        }
+        m.update(h, true);
+        m.windows.get(&(h.0 as isize)).is_none_or(|o| o.visible)
+    })
+    .unwrap_or(true)
+}
+
 pub fn is_exception(cfg: &Config, exe: &str) -> bool {
     cfg.buttons_except.iter().any(|e| e.eq_ignore_ascii_case(exe))
 }
@@ -811,7 +830,9 @@ unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     Btn::Maximize if IsZoomed(target).as_bool() => SC_RESTORE,
                     Btn::Maximize => SC_MAXIMIZE,
                 };
-                if b != Btn::Minimize {
+                if b == Btn::Minimize {
+                    crate::genie::before_minimize(target);
+                } else {
                     let _ = SetForegroundWindow(target);
                 }
                 let _ = PostMessageW(target, WM_SYSCOMMAND, WPARAM(cmd as usize), LPARAM(0));

@@ -11,6 +11,7 @@ mod config;
 mod control;
 mod cursor;
 mod dock;
+mod genie;
 mod gfx;
 mod keys;
 mod menus;
@@ -43,7 +44,7 @@ pub fn taskbar_created() -> u32 {
 }
 
 pub fn find_running() -> Option<HWND> {
-    [dock::INPUT_CLASS, bar::CLASS, buttons::CLASS, spotlight::CLASS, mission::CLASS, cursor::CLASS, settings::CLASS]
+    [dock::INPUT_CLASS, bar::CLASS, buttons::CLASS, spotlight::CLASS, mission::CLASS, cursor::CLASS, genie::CLASS, settings::CLASS]
         .into_iter()
         .find_map(|c| unsafe { FindWindowW(c, None).ok() }.filter(|h| !h.is_invalid()))
 }
@@ -61,6 +62,7 @@ pub fn apply() {
     spotlight::apply();
     mission::apply();
     cursor::apply();
+    genie::apply();
 }
 
 /// O driver de vídeo reiniciou: recria tudo, mas só depois de sair da janela atual.
@@ -91,6 +93,7 @@ fn main() {
             } else {
                 taskbar::restore();
                 cursor::reload();
+                genie::reload();
             }
             return;
         }
@@ -111,6 +114,7 @@ fn main() {
         std::panic::set_hook(Box::new(|info| {
             taskbar::restore();
             cursor::restore();
+            genie::restore_windows();
             let _ = std::fs::write(config::exe_dir().join("erro.log"), info.to_string());
         }));
 
@@ -136,6 +140,7 @@ fn main() {
         spotlight::register_classes();
         mission::register_classes();
         cursor::register_class();
+        genie::register_classes();
         settings::register_class();
         apply();
         if !config::get().anything_on() {
@@ -149,6 +154,7 @@ fn main() {
                     break 'main;
                 }
                 if msg.message == WM_REBUILD && msg.hwnd.is_invalid() {
+                    genie::destroy();
                     control::close(false);
                     mission::destroy();
                     spotlight::destroy();
@@ -160,7 +166,7 @@ fn main() {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
-            let moving = mission::frame();
+            let moving = genie::frame() | mission::frame();
             if dock::frame() || moving {
                 // Acompanha a taxa do monitor; o mínimo evita girar em falso com a tela desligada.
                 let t = Instant::now();
@@ -175,6 +181,7 @@ fn main() {
         // A barra de tarefas volta primeiro, aconteça o que acontecer depois.
         taskbar::restore();
         cursor::destroy();
+        genie::destroy();
         control::close(false);
         mission::destroy();
         buttons::destroy();

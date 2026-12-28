@@ -67,6 +67,9 @@ pub struct Config {
     /// Executáveis que ficam com os botões originais.
     pub buttons_except: Vec<String>,
 
+    /// Animação gênio ao minimizar.
+    pub genie_enabled: bool,
+
     pub spotlight_enabled: bool,
     /// 0 = Alt+Espaço, 1 = Ctrl+Espaço, 2 = tecla Windows
     pub spotlight_key: u32,
@@ -139,6 +142,7 @@ impl Default for Config {
             buttons_enabled: true,
             buttons_gray: true,
             buttons_except: default_exceptions(),
+            genie_enabled: true,
             spotlight_enabled: true,
             spotlight_key: 2,
             spotlight_files: true,
@@ -158,7 +162,7 @@ impl Default for Config {
 impl Config {
     /// Há alguma modificação ligada? Sem nenhuma, o programa não precisa ficar aberto.
     pub fn anything_on(&self) -> bool {
-        self.dock_enabled || self.bar_enabled || self.buttons_enabled || self.spotlight_enabled || self.mission_enabled || self.cursor_enabled
+        self.dock_enabled || self.bar_enabled || self.buttons_enabled || self.spotlight_enabled || self.mission_enabled || self.cursor_enabled || self.genie_enabled
     }
 
     /// Impede que valores editados à mão no arquivo quebrem o layout.
