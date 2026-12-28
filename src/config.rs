@@ -51,6 +51,8 @@ pub struct Config {
     pub bar_clock: bool,
     pub bar_date: bool,
     pub bar_seconds: bool,
+    /// Seta com os programas em segundo plano.
+    pub bar_tray: bool,
     pub bar_network: bool,
     pub bar_volume: bool,
     pub bar_battery: bool,
@@ -131,6 +133,7 @@ impl Default for Config {
             bar_clock: true,
             bar_date: true,
             bar_seconds: false,
+            bar_tray: true,
             bar_network: true,
             bar_volume: true,
             bar_battery: true,

@@ -436,6 +436,28 @@ unsafe fn from_hbitmap(bmp: HBITMAP) -> Option<Img> {
     Some(Img { w: iw as u32, h: ih as u32, px, custom: false })
 }
 
+/// Copia o desenho de um ícone que pertence a outro programa.
+pub fn from_hicon(icon: isize) -> Option<Img> {
+    unsafe {
+        let mut i = ICONINFO::default();
+        GetIconInfo(HICON(icon as *mut _), &mut i).ok()?;
+        let mut img = (!i.hbmColor.is_invalid()).then(|| from_hbitmap(i.hbmColor)).flatten();
+        if let (Some(c), Some(m)) = (&mut img, from_hbitmap(i.hbmMask)) {
+            // Ícones antigos não têm transparência própria: ela vem da máscara (branco = vazio).
+            if (c.w, c.h) == (m.w, m.h) && c.px.chunks_exact(4).all(|p| p[3] == 255) {
+                for (p, k) in c.px.chunks_exact_mut(4).zip(m.px.chunks_exact(4)) {
+                    if k[0] > 127 {
+                        p.fill(0);
+                    }
+                }
+            }
+        }
+        let _ = DeleteObject(i.hbmColor);
+        let _ = DeleteObject(i.hbmMask);
+        img
+    }
+}
+
 /// Recorta a borda vazia quando o desenho ocupa menos que `limit` da imagem.
 fn trim(img: Img, limit: f32) -> Img {
     let (mut x0, mut y0, mut x1, mut y1) = (img.w, img.h, 0u32, 0u32);

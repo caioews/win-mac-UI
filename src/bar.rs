@@ -4,7 +4,7 @@ use crate::gfx::{self, color, rgba, Gfx, FONT};
 use crate::menus::{self, Active, Source};
 use crate::status::*;
 use crate::util::*;
-use crate::{dock, settings};
+use crate::{dock, settings, tray};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -38,6 +38,7 @@ const T_SWITCH: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
+    Tray,
     Volume,
     Battery,
     Network,
@@ -54,6 +55,7 @@ enum Kind {
 #[derive(Clone, PartialEq, Default)]
 struct Content {
     clock: Option<String>,
+    tray: bool,
     network: Option<Network>,
     volume: Option<Volume>,
     battery: Option<Battery>,
@@ -194,6 +196,7 @@ impl Bar {
             b.style()?;
             menus::set_theme(b.dark);
             b.update();
+            b.sync_tray();
             b.track();
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             b.check_fullscreen();
@@ -215,7 +218,16 @@ impl Bar {
         menus::set_theme(self.dark);
         let _ = self.style();
         self.update();
+        self.sync_tray();
         self.track();
+    }
+
+    fn sync_tray(&self) {
+        if self.cfg.bar_tray {
+            tray::start(self.hwnd);
+        } else {
+            tray::stop();
+        }
     }
 
     fn height(&self) -> i32 {
@@ -273,6 +285,7 @@ impl Bar {
         }
         let next = Content {
             clock: clock_text,
+            tray: c.bar_tray,
             network: c.bar_network.then(network),
             volume: self.audio.as_ref().filter(|_| c.bar_volume).and_then(|a| a.get()),
             battery: if c.bar_battery { battery() } else { None },
@@ -415,6 +428,9 @@ impl Bar {
         if c.volume.is_some() {
             parts.push((Kind::Volume, 19.0 * s));
         }
+        if c.tray {
+            parts.push((Kind::Tray, 11.0 * s));
+        }
         if c.battery.is_some() {
             parts.push((Kind::Battery, 27.0 * s + pct_layout.as_ref().map_or(0.0, |p| p.1 + 6.0 * s)));
         }
@@ -458,6 +474,7 @@ impl Bar {
                 }
                 let x0 = x + pad;
                 match kind {
+                    Kind::Tray => pen.arrow(x0)?,
                     Kind::Volume => pen.volume(x0, c.volume.unwrap())?,
                     Kind::Network => pen.network(x0, c.network.unwrap())?,
                     Kind::Desktop => pen.desktop(x0),
@@ -483,6 +500,11 @@ impl Bar {
             }
             Ok(())
         })?;
+        if let Some(a) = areas.iter().find(|a| a.0 == Kind::Tray) {
+            let r = self.mon.rect;
+            let (left, right) = (r.left + a.1 as i32, r.left + a.2 as i32);
+            tray::set_anchor(RECT { left, top: r.top, right, bottom: r.top + self.height() });
+        }
         self.areas = areas;
         self.content.SetBrush(&brush)?;
         self.content.SetSize(Vector2 { X: width, Y: h })?;
@@ -516,6 +538,7 @@ impl Drop for Bar {
     fn drop(&mut self) {
         unsafe {
             // Os avisos param antes de a janela deixar de existir.
+            tray::stop();
             self.audio = None;
             self._net = None;
             for p in self.power.drain(..) {
@@ -548,6 +571,13 @@ pub struct Pen<'a> {
 }
 
 impl Pen<'_> {
+    /// Seta para baixo, na direção do painel que ela abre.
+    fn arrow(&self, x: f32) -> Result<()> {
+        let p = [(0.5, -2.4), (5.5, 2.6), (10.5, -2.4)].map(|(a, y)| (x + a * self.s, self.cy + y * self.s));
+        unsafe { self.ctx.DrawGeometry(&self.path(&p, false)?, self.ink, 1.7 * self.s, None) };
+        Ok(())
+    }
+
     pub fn path(&self, points: &[(f32, f32)], closed: bool) -> Result<ID2D1PathGeometry1> {
         unsafe {
             let g = self.gfx.factory.CreatePathGeometry()?;
@@ -837,6 +867,15 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 None | Some(Kind::Menu(_) | Kind::More) => {}
                 Some(Kind::Search) => crate::spotlight::toggle(),
                 Some(Kind::Mission) => crate::mission::toggle(),
+                Some(Kind::Tray) => {
+                    let at = with(|b| {
+                        let a = b.areas.iter().find(|a| a.0 == Kind::Tray)?;
+                        Some((b.mon, (b.mon.rect.left + ((a.1 + a.2) / 2.0) as i32, b.mon.rect.top + b.height())))
+                    });
+                    if let Some((m, at)) = at.flatten() {
+                        crate::overflow::toggle(m, at);
+                    }
+                }
                 Some(Kind::Desktop) => win_key(b'D'),
                 Some(Kind::Network | Kind::Volume | Kind::Battery) if config::get().control_enabled => {
                     if let Some((m, top)) = with(|b| (b.mon, b.mon.rect.top + b.height())) {
@@ -934,6 +973,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 b.configure(cfg);
             });
         }
+        tray::WM_TRAY => crate::overflow::refresh(),
         crate::WM_SHOW_SETTINGS => settings::open(),
         crate::WM_REMOTE_QUIT => crate::quit(),
         _ => {

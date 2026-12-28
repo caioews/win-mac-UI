@@ -26,7 +26,9 @@ fn bars() -> Vec<HWND> {
                 if h.is_invalid() {
                     break;
                 }
-                out.push(h);
+                if !crate::tray::is_ours(h) {
+                    out.push(h);
+                }
                 prev = h;
             }
         }
@@ -81,7 +83,7 @@ pub fn rehide() {
 
 pub fn is_bar(h: HWND) -> bool {
     let c = class_name(h);
-    c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd"
+    !crate::tray::is_ours(h) && (c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd")
 }
 
 /// Pode ser chamada mais de uma vez; só age se houver algo a restaurar.

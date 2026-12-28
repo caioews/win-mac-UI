@@ -24,7 +24,7 @@ pub const CLASS: PCWSTR = wide!("MacDockSettings");
 const W: f32 = 720.0;
 const H: f32 = 844.0;
 const SIDE: f32 = 190.0;
-const ROW: f32 = 44.0;
+const ROW: f32 = 42.0;
 const PAGES: [&str; 10] = ["Dock", "Aparência", "Comportamento", "Itens", "Barra superior", "Janelas", "Spotlight", "Mission Control", "Cursor", "Windows"];
 const T_ANIM: usize = 1;
 
@@ -127,6 +127,7 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
                     ("Mostrar os segundos", "", Toggle(|c| &mut c.bar_seconds), on && c.bar_clock),
                 ],
                 vec![
+                    ("Programas em segundo plano", "", Toggle(|c| &mut c.bar_tray), on),
                     ("Rede", "", Toggle(|c| &mut c.bar_network), on),
                     ("Volume", "Role o mouse sobre o ícone para ajustar", Toggle(|c| &mut c.bar_volume), on),
                     ("Bateria", "", Toggle(|c| &mut c.bar_battery), on),

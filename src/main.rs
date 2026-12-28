@@ -16,11 +16,13 @@ mod gfx;
 mod keys;
 mod menus;
 mod mission;
+mod overflow;
 mod search;
 mod settings;
 mod spotlight;
 mod status;
 mod taskbar;
+mod tray;
 mod util;
 
 use std::sync::OnceLock;
@@ -136,6 +138,7 @@ fn main() {
         dock::register_classes();
         bar::register_class();
         control::register_class();
+        overflow::register_class();
         buttons::register_classes();
         spotlight::register_classes();
         mission::register_classes();
@@ -156,6 +159,7 @@ fn main() {
                 if msg.message == WM_REBUILD && msg.hwnd.is_invalid() {
                     genie::destroy();
                     control::close(false);
+                    overflow::close(false);
                     mission::destroy();
                     spotlight::destroy();
                     bar::destroy();
@@ -183,6 +187,7 @@ fn main() {
         cursor::destroy();
         genie::destroy();
         control::close(false);
+        overflow::close(false);
         mission::destroy();
         buttons::destroy();
         spotlight::destroy();
