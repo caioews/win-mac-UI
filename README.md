@@ -10,6 +10,7 @@ Nada é injetado no Windows nem nos outros programas. Ao fechar, a barra de tare
 | :--- | :--- |
 | **Dock** | Ícones com ampliação, indicadores, itens fixados e desfoque; oculta a barra de tarefas |
 | **Barra superior** | Nome e menus do programa ativo, relógio, rede, volume, bateria e botão da área de trabalho |
+| **Central de Controle** | Wi-Fi, Bluetooth, modo escuro, telas, brilho e som; abre em rede, volume ou bateria |
 | **Botões das janelas** | Vermelho, amarelo e verde sobre os botões originais, com lista de exceções (AutoCAD e Civil 3D por padrão) |
 | **Spotlight** | Busca de programas e arquivos pela tecla Windows |
 | **Mission Control** | Todas as janelas lado a lado, ao vivo, com Win+Tab |
@@ -54,6 +55,7 @@ Se o compilador for o GNU e a pasta tiver acento no nome, a ligação falha. Nes
 | `src/apps.rs` | Janelas, programas e ícones |
 | `src/dock.rs`, `src/taskbar.rs` | Dock e barra de tarefas |
 | `src/bar.rs`, `src/status.rs`, `src/menus.rs` | Barra superior, dados do sistema e menus |
+| `src/control.rs` | Central de Controle |
 | `src/buttons.rs` | Botões das janelas |
 | `src/spotlight.rs`, `src/search.rs` | Spotlight e busca |
 | `src/mission.rs` | Mission Control |
@@ -66,6 +68,7 @@ Testes: `cargo test`. Um deles consulta o índice de busca e o menu Iniciar do p
 
 - Programas abertos como administrador ficam com os botões originais, e a tecla Windows volta ao normal enquanto um deles está em uso.
 - O Mission Control mostra só a área de trabalho virtual atual.
+- O brilho da Central de Controle vale só para a tela do notebook.
 - Programas com cursor próprio, como a mira do AutoCAD, não mudam.
 
 ## Licença

@@ -8,6 +8,7 @@ mod apps;
 mod bar;
 mod buttons;
 mod config;
+mod control;
 mod cursor;
 mod dock;
 mod gfx;
@@ -130,6 +131,7 @@ fn main() {
         }
         dock::register_classes();
         bar::register_class();
+        control::register_class();
         buttons::register_classes();
         spotlight::register_classes();
         mission::register_classes();
@@ -147,6 +149,7 @@ fn main() {
                     break 'main;
                 }
                 if msg.message == WM_REBUILD && msg.hwnd.is_invalid() {
+                    control::close(false);
                     mission::destroy();
                     spotlight::destroy();
                     bar::destroy();
@@ -172,6 +175,7 @@ fn main() {
         // A barra de tarefas volta primeiro, aconteça o que acontecer depois.
         taskbar::restore();
         cursor::destroy();
+        control::close(false);
         mission::destroy();
         buttons::destroy();
         spotlight::destroy();

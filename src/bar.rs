@@ -538,17 +538,17 @@ fn pick_monitor(cfg: &Config) -> Option<Monitor> {
 
 // ------------------------------------------------------------------ ícones
 
-struct Pen<'a> {
-    gfx: &'a Gfx,
-    ctx: &'a ID2D1DeviceContext,
-    ink: &'a ID2D1SolidColorBrush,
-    faint: &'a ID2D1SolidColorBrush,
-    s: f32,
-    cy: f32,
+pub struct Pen<'a> {
+    pub gfx: &'a Gfx,
+    pub ctx: &'a ID2D1DeviceContext,
+    pub ink: &'a ID2D1SolidColorBrush,
+    pub faint: &'a ID2D1SolidColorBrush,
+    pub s: f32,
+    pub cy: f32,
 }
 
 impl Pen<'_> {
-    fn path(&self, points: &[(f32, f32)], closed: bool) -> Result<ID2D1PathGeometry1> {
+    pub fn path(&self, points: &[(f32, f32)], closed: bool) -> Result<ID2D1PathGeometry1> {
         unsafe {
             let g = self.gfx.factory.CreatePathGeometry()?;
             let k = g.Open()?;
@@ -586,7 +586,7 @@ impl Pen<'_> {
         }
     }
 
-    fn volume(&self, x: f32, v: Volume) -> Result<()> {
+    pub fn volume(&self, x: f32, v: Volume) -> Result<()> {
         let (s, cy) = (self.s, self.cy);
         let off = v.muted || v.level < 0.005;
         let body = [(0.0, -2.2), (2.8, -2.2), (6.8, -5.6), (6.8, 5.6), (2.8, 2.2), (0.0, 2.2)].map(|(a, b)| (x + a * s, cy + b * s));
@@ -635,7 +635,7 @@ impl Pen<'_> {
         }
     }
 
-    fn network(&self, x: f32, n: Network) -> Result<()> {
+    pub fn network(&self, x: f32, n: Network) -> Result<()> {
         let (s, cy) = (self.s, self.cy);
         let (bars, internet) = match n {
             Network::Wired { internet } => {
@@ -838,6 +838,11 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 Some(Kind::Search) => crate::spotlight::toggle(),
                 Some(Kind::Mission) => crate::mission::toggle(),
                 Some(Kind::Desktop) => win_key(b'D'),
+                Some(Kind::Network | Kind::Volume | Kind::Battery) if config::get().control_enabled => {
+                    if let Some((m, top)) = with(|b| (b.mon, b.mon.rect.top + b.height())) {
+                        crate::control::toggle(m, top);
+                    }
+                }
                 Some(k) => open_panel(k),
             }
         }

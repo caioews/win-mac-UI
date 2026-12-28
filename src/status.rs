@@ -156,6 +156,24 @@ impl Audio {
         }
     }
 
+    /// Ajusta o volume e, se estava mudo, volta a tocar.
+    pub fn set(&self, level: f32) {
+        if let Some(e) = &self.endpoint {
+            unsafe {
+                let _ = e.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null());
+            }
+            self.mute(false);
+        }
+    }
+
+    pub fn mute(&self, on: bool) {
+        if let Some(e) = &self.endpoint {
+            unsafe {
+                let _ = e.SetMute(on, std::ptr::null());
+            }
+        }
+    }
+
     pub fn step(&self, delta: f32) {
         if let (Some(e), Some(v)) = (&self.endpoint, self.get()) {
             unsafe {

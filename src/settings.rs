@@ -22,7 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const CLASS: PCWSTR = wide!("MacDockSettings");
 const W: f32 = 720.0;
-const H: f32 = 784.0;
+const H: f32 = 844.0;
 const SIDE: f32 = 190.0;
 const ROW: f32 = 44.0;
 const PAGES: [&str; 10] = ["Dock", "Aparência", "Comportamento", "Itens", "Barra superior", "Janelas", "Spotlight", "Mission Control", "Cursor", "Windows"];
@@ -131,6 +131,7 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
                     ("Volume", "Role o mouse sobre o ícone para ajustar", Toggle(|c| &mut c.bar_volume), on),
                     ("Bateria", "", Toggle(|c| &mut c.bar_battery), on),
                     ("Mostrar a porcentagem", "", Toggle(|c| &mut c.bar_percent), on && c.bar_battery),
+                    ("Central de Controle", "Abre em rede, volume e bateria", Toggle(|c| &mut c.control_enabled), on),
                     ("Botão da área de trabalho", "", Toggle(|c| &mut c.bar_desktop), on),
                 ],
                 vec![

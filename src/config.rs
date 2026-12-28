@@ -83,6 +83,9 @@ pub struct Config {
     /// 0 = normal, 1 = grande, 2 = extra
     pub cursor_size: u32,
 
+    /// Rede, volume e bateria abrem a Central de Controle em vez do painel do Windows.
+    pub control_enabled: bool,
+
     pub pins: Option<Vec<Pin>>,
 }
 
@@ -146,6 +149,7 @@ impl Default for Config {
             mission_icon: true,
             cursor_enabled: true,
             cursor_size: 0,
+            control_enabled: true,
             pins: None,
         }
     }
