@@ -1,0 +1,32 @@
+# Compila e publica a versão quando uma etiqueta v* é enviada. As notas são a mensagem da etiqueta.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.101.0-x86_64-pc-windows-gnu
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: powershell -ExecutionPolicy Bypass -File scripts/compilar.ps1 -Cursores
+      - name: Licenças
+        run: |
+          cp LICENSE dist/LICENSE.txt
+          cp recursos/ORIGEM.txt dist/WebView2Loader-LICENCA.txt
+          curl -sSfL https://raw.githubusercontent.com/ful1e5/apple_cursor/v2.0.1/LICENSE -o dist/cursores/LICENSE.txt
+          echo 'Cursores do projeto apple_cursor v2.0.1, GPL-3.0. Fonte: https://github.com/ful1e5/apple_cursor/tree/v2.0.1' > dist/cursores/ORIGEM.txt
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="mac-dock-$GITHUB_REF_NAME-win64.zip"
+          (cd dist && 7z a "../$zip" ./*)
+          gh release create "$GITHUB_REF_NAME" "$zip" --title "mac-dock $GITHUB_REF_NAME" --notes-from-tag

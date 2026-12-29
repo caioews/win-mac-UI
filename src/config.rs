@@ -170,7 +170,8 @@ impl Default for Config {
             mission_key: 2,
             mission_minimized: true,
             mission_icon: true,
-            cursor_enabled: true,
+            // Os desenhos podem não estar junto do programa.
+            cursor_enabled: exe_dir().join("cursores").is_dir(),
             cursor_size: 0,
             wall_enabled: false,
             wall_kind: 0,
