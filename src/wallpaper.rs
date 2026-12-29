@@ -1,4 +1,5 @@
-//! Papel de parede animado: um vídeo em repetição, sem som, atrás dos ícones da área de trabalho.
+//! Papel de parede animado: um vídeo em repetição, sem som, ou uma página HTML (`web.rs`), atrás dos
+//! ícones da área de trabalho.
 //!
 //! Roda em processo próprio (`--fundo <pid>`), que só existe com a opção ligada e termina junto com o
 //! principal. A placa de vídeo decodifica e redimensiona; este processo dorme entre um quadro e outro
@@ -36,12 +37,16 @@ const WM_READY: u32 = WM_APP + 2;
 const WM_FAIL: u32 = WM_APP + 3;
 const T_CHECK: usize = 1;
 const T_LAYOUT: usize = 2;
-/// Código de saída quando o Windows não abre o vídeo; evita insistir nele.
+/// O motor da página foi encerrado.
+const WM_LOST: u32 = WM_APP + 4;
+const T_RESTART: usize = 3;
+/// Código de saída quando o arquivo não abre; evita insistir nele.
 const BAD_VIDEO: i32 = 3;
 
 // ------------------------------------------------------------------ processo principal
 
-type Key = (String, bool, bool);
+/// Tipo, arquivo, pausa na bateria e limite de quadros.
+type Key = (u32, String, bool, bool);
 
 thread_local! {
     static CHILD: RefCell<Option<(Child, Key)>> = const { RefCell::new(None) };
@@ -50,10 +55,15 @@ thread_local! {
 /// Abre, atualiza ou encerra o processo do vídeo conforme a configuração (já gravada em arquivo).
 pub fn apply() {
     let c = config::get();
-    if !c.wall_enabled || c.wall_video.is_empty() {
+    if !c.wall_enabled || c.wall_file().is_empty() {
         return destroy();
     }
-    let key = (c.wall_video, c.wall_battery, c.wall_limit);
+    let key = (c.wall_kind, c.wall_file().to_string(), c.wall_battery, c.wall_limit);
+    // Entre vídeos, o mesmo processo continua; com página envolvida, começa outro.
+    let swap = |old: &Key| (old.0, &old.1) != (key.0, &key.1) && (old.0 == 1 || key.0 == 1);
+    if CHILD.with(|s| s.borrow().as_ref().is_some_and(|(_, old)| swap(old))) {
+        destroy();
+    }
     CHILD.with(|s| {
         let mut s = s.borrow_mut();
         if let Some((child, old)) = s.as_mut() {
@@ -114,6 +124,12 @@ fn uncovered(area: RECT, windows: &[RECT]) -> i64 {
     left.iter().map(|r| (r.right - r.left) as i64 * (r.bottom - r.top) as i64).sum()
 }
 
+/// Janela em camadas, mas sem transparência nenhuma, como a de alguns programas feitos em Electron.
+unsafe fn solid(h: HWND) -> bool {
+    let (mut alpha, mut flags) = (0, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+    GetLayeredWindowAttributes(h, None, Some(&mut alpha), Some(&mut flags)).is_ok() && flags == LWA_ALPHA && alpha == 255
+}
+
 /// Janelas opacas de outros programas. Na dúvida, a janela fica de fora e o vídeo continua.
 fn opaque_windows(parent: u32) -> Vec<RECT> {
     struct Ctx(Vec<RECT>, u32);
@@ -123,7 +139,7 @@ fn opaque_windows(parent: u32) -> Vec<RECT> {
             return TRUE;
         }
         let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32);
-        if ex.contains(WS_EX_TRANSPARENT) || ex.contains(WS_EX_LAYERED) {
+        if ex.contains(WS_EX_TRANSPARENT) || (ex.contains(WS_EX_LAYERED) && !solid(h)) {
             return TRUE;
         }
         let mut pid = 0;
@@ -180,13 +196,16 @@ struct View {
     hwnd: HWND,
     w: i32,
     h: i32,
+    rect: RECT,
 }
 
 struct Host {
     main: HWND,
     parent: u32,
     views: Vec<View>,
-    tx: Sender<Msg>,
+    /// Vídeo: canal com quem desenha. Página HTML: `None`.
+    tx: Option<Sender<Msg>>,
+    restarts: u32,
     ready: bool,
     playing: bool,
     display_on: bool,
@@ -227,6 +246,9 @@ impl Host {
                 let _ = DestroyWindow(v.hwnd);
             }
             self.ready = false;
+            if self.tx.is_none() {
+                crate::web::close();
+            }
             let Some((parent, above)) = desktop() else { return };
             let mut o = RECT::default();
             let _ = GetWindowRect(parent, &mut o);
@@ -238,10 +260,13 @@ impl Host {
                     m.rect.left - o.left, m.rect.top - o.top, w, h, parent, None, module, None,
                 ) else { continue };
                 let _ = SetWindowPos(v, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                self.views.push(View { hwnd: v, w, h });
+                self.views.push(View { hwnd: v, w, h, rect: m.rect });
             }
         }
-        let _ = self.tx.send(Msg::Targets(self.views.iter().map(|v| (v.hwnd.0 as isize, v.w, v.h)).collect()));
+        match &self.tx {
+            Some(tx) => drop(tx.send(Msg::Targets(self.views.iter().map(|v| (v.hwnd.0 as isize, v.w, v.h)).collect()))),
+            None => crate::web::attach(self.views.iter().map(|v| (v.hwnd, v.rect)).collect()),
+        }
     }
 
     fn check(&mut self) {
@@ -249,22 +274,36 @@ impl Host {
         if self.views.is_empty() || self.views.iter().any(|v| unsafe { !IsWindow(v.hwnd).as_bool() }) {
             self.attach();
         }
+        if self.tx.is_none() {
+            crate::web::let_mouse_through();
+        }
         let play = self.display_on && !saving_power(config::get().wall_battery) && !locked() && desktop_visible(self.parent);
         if play != self.playing {
             self.playing = play;
-            let _ = self.tx.send(Msg::Play(play));
+            match &self.tx {
+                Some(tx) => drop(tx.send(Msg::Play(play))),
+                None => crate::web::play(play),
+            }
         }
     }
 
     fn load(&self) {
         let c = config::get();
-        let _ = self.tx.send(Msg::Load(PathBuf::from(c.wall_video), c.wall_limit));
+        match &self.tx {
+            Some(tx) => drop(tx.send(Msg::Load(PathBuf::from(c.wall_video), c.wall_limit))),
+            None => crate::web::limit(c.wall_limit),
+        }
     }
 }
 
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TIMER => {
+            if wp.0 == T_RESTART {
+                let _ = KillTimer(h, T_RESTART);
+                open_page(h);
+                with(|s| s.attach());
+            }
             if wp.0 == T_LAYOUT {
                 let _ = KillTimer(h, T_LAYOUT);
                 with(|s| s.attach());
@@ -309,8 +348,28 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                     let _ = ShowWindow(v.hwnd, SW_HIDE);
                 }
             });
-            crate::error_box("O Windows não conseguiu abrir este vídeo. Escolha outro, de preferência MP4 (H.264).");
+            crate::error_box(if with(|s| s.tx.is_none()) == Some(true) {
+                "O Windows não conseguiu abrir esta página como papel de parede."
+            } else {
+                "O Windows não conseguiu abrir este vídeo. Escolha outro, de preferência MP4 (H.264)."
+            });
             std::process::exit(BAD_VIDEO);
+        }
+        WM_LOST => {
+            // Tenta de novo algumas vezes; depois disso, fica o papel de parede comum.
+            if with(|s| {
+                s.restarts += 1;
+                s.restarts <= 3
+            }) == Some(true)
+            {
+                SetTimer(h, T_RESTART, 2000, None);
+            } else {
+                PostQuitMessage(0);
+            }
+        }
+        WM_INPUT => {
+            crate::web::input(lp);
+            return DefWindowProcW(h, msg, wp, lp);
         }
         WM_CLOSE => PostQuitMessage(0),
         _ => return DefWindowProcW(h, msg, wp, lp),
@@ -325,16 +384,22 @@ unsafe extern "system" fn view_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
     }
 }
 
+fn open_page(main: HWND) {
+    let c = config::get();
+    crate::web::open(main, Path::new(&c.wall_html), c.wall_limit, (WM_READY, WM_FAIL, WM_LOST));
+    with(|s| s.playing = true);
+}
+
 /// Corpo do processo `--fundo`.
 pub fn run(parent: u32) {
     config::load();
     // Um disco externo pode não estar ligado agora: fica o papel de parede comum, sem aviso.
-    if !Path::new(&config::get().wall_video).is_file() {
+    if !Path::new(config::get().wall_file()).is_file() {
         return;
     }
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let _ = SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
         // Modo de eficiência: o Windows usa a menor frequência e os núcleos econômicos.
         let eco = PROCESS_POWER_THROTTLING_STATE {
@@ -356,11 +421,19 @@ pub fn run(parent: u32) {
             }
             let _ = PostMessageW(HWND(id as *mut _), WM_CLOSE, WPARAM(0), LPARAM(0));
         });
-        let (tx, rx) = channel();
-        let events = tx.clone();
-        std::thread::spawn(move || render(id, rx, events));
+        let tx = (config::get().wall_kind == 0).then(|| {
+            let (tx, rx) = channel();
+            let events = tx.clone();
+            std::thread::spawn(move || render(id, rx, events));
+            tx
+        });
+        let page = tx.is_none();
 
-        HOST.with(|h| *h.borrow_mut() = Some(Host { main, parent, views: vec![], tx, ready: false, playing: false, display_on: true }));
+        HOST.with(|h| *h.borrow_mut() = Some(Host { main, parent, views: vec![], tx, restarts: 0, ready: false, playing: false, display_on: true }));
+        if page {
+            open_page(main);
+            with(|s| s.playing = false);
+        }
         with(|s| {
             s.load();
             s.check();
@@ -371,6 +444,7 @@ pub fn run(parent: u32) {
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);
         }
+        crate::web::close();
         with(|s| s.views.drain(..).for_each(|v| drop(DestroyWindow(v.hwnd))));
         let _ = TerminateProcess(GetCurrentProcess(), 0);
     }

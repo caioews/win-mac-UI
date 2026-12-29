@@ -92,7 +92,12 @@ pub struct Config {
 
     /// Papel de parede animado.
     pub wall_enabled: bool,
+    /// 0 = vídeo, 1 = página HTML
+    pub wall_kind: u32,
     pub wall_video: String,
+    pub wall_html: String,
+    /// Título da página, para mostrar nos ajustes.
+    pub wall_html_name: String,
     /// Pausa fora da tomada.
     pub wall_battery: bool,
     /// No máximo 30 quadros por segundo.
@@ -168,7 +173,10 @@ impl Default for Config {
             cursor_enabled: true,
             cursor_size: 0,
             wall_enabled: false,
+            wall_kind: 0,
             wall_video: String::new(),
+            wall_html: String::new(),
+            wall_html_name: String::new(),
             wall_battery: true,
             wall_limit: true,
             control_enabled: true,
@@ -178,6 +186,11 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Arquivo do papel de parede no tipo escolhido; vazio se ainda não há um.
+    pub fn wall_file(&self) -> &str {
+        if self.wall_kind == 1 { &self.wall_html } else { &self.wall_video }
+    }
+
     /// Há alguma modificação ligada? Sem nenhuma, o programa não precisa ficar aberto.
     pub fn anything_on(&self) -> bool {
         self.dock_enabled || self.bar_enabled || self.buttons_enabled || self.spotlight_enabled || self.mission_enabled || self.cursor_enabled || self.genie_enabled || self.wall_enabled
@@ -200,6 +213,7 @@ impl Config {
         self.spotlight_key = self.spotlight_key.min(2);
         self.mission_key = self.mission_key.min(2);
         self.cursor_size = self.cursor_size.min(2);
+        self.wall_kind = self.wall_kind.min(1);
     }
 }
 

@@ -12,6 +12,7 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 windows-core = "0.58"
+webview2-com = "0.34"
 
 [dependencies.windows]
 version = "0.58"
@@ -34,6 +35,7 @@ features = [
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectComposition",
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi",
@@ -67,6 +69,7 @@ features = [
     "Win32_UI_Controls",
     "Win32_UI_Controls_Dialogs",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",

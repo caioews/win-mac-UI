@@ -26,6 +26,7 @@ mod taskbar;
 mod tray;
 mod util;
 mod wallpaper;
+mod web;
 
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};

@@ -3,7 +3,7 @@
 use crate::config::{self, Config};
 use crate::gfx::{rgba, FONT};
 use crate::util::*;
-use crate::{apps, startup};
+use crate::{apps, startup, web};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use windows::core::{w as wide, Result, HSTRING, PCWSTR, PWSTR};
@@ -193,11 +193,17 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
         ]],
         9 => {
             let on = c.wall_enabled;
-            let name = std::path::Path::new(&c.wall_video).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let file = if c.wall_kind == 1 {
+                ("Página", "", File(c.wall_html_name.clone(), choose_wallpaper), true)
+            } else {
+                let name = std::path::Path::new(&c.wall_video).file_name().map(|n| n.to_string_lossy().into_owned());
+                ("Vídeo", "", File(name.unwrap_or_default(), choose_wallpaper), true)
+            };
             vec![
                 vec![
                     ("Papel de parede animado", "", Toggle(|c| &mut c.wall_enabled), true),
-                    ("Vídeo", "", File(name, choose_video), true),
+                    ("Tipo", "", Seg(|c| &mut c.wall_kind, names(&["Vídeo", "HTML"])), true),
+                    file,
                 ],
                 vec![
                     ("Pausar na bateria", "", Toggle(|c| &mut c.wall_battery), on),
@@ -379,12 +385,23 @@ fn reset_exceptions() {
     crate::apply();
 }
 
-/// Escolher um vídeo já liga o papel de parede animado.
-fn choose_video() {
-    let types = "Vídeos\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.webm;*.avi\0";
-    let Some(f) = pick_file("Vídeo do papel de parede", types) else { return };
+/// Escolher um arquivo já liga o papel de parede animado.
+fn choose_wallpaper() {
+    let html = config::get().wall_kind == 1;
+    let f = if html {
+        pick_file("Página do papel de parede", "Páginas HTML\0*.html;*.htm\0")
+    } else {
+        pick_file("Vídeo do papel de parede", "Vídeos\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.webm;*.avi\0")
+    };
+    let Some(f) = f else { return };
     config::update(|c| {
-        c.wall_video = f.to_string_lossy().into_owned();
+        let path = f.to_string_lossy().into_owned();
+        if html {
+            c.wall_html_name = web::title_of(&f);
+            c.wall_html = path;
+        } else {
+            c.wall_video = path;
+        }
         c.wall_enabled = true;
     });
     config::save();
@@ -510,6 +527,9 @@ impl Ui {
             f.SetTextAlignment(align)?;
             f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
             f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            // Texto que não cabe termina em reticências.
+            let cut = DWRITE_TRIMMING { granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER, ..Default::default() };
+            f.SetTrimming(&cut, &self.dwrite.CreateEllipsisTrimmingSign(&f)?)?;
             let t: Vec<u16> = s.encode_utf16().collect();
             let b = rt.CreateSolidColorBrush(&c, None)?;
             rt.DrawText(&t, &f, &r, &b, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
@@ -625,6 +645,9 @@ impl Ui {
                     stroke(q.left + 14.0, q.bottom, q.right, q.bottom, 1.0, line)?;
                 }
                 let mut tr = D2D_RECT_F { left: q.left + 14.0, right: q.right - 60.0, ..q };
+                if matches!(r.ctl, Ctl::Button(..) | Ctl::File(..)) {
+                    tr.right = button_rect(&q).left - 8.0;
+                }
                 if !r.hint.is_empty() {
                     let hr = D2D_RECT_F { top: cy + 1.0, bottom: cy + 21.0, ..tr };
                     self.text(rt, &r.hint, 11.5, false, hr, DWRITE_TEXT_ALIGNMENT_LEADING, if r.on { dim } else { off })?;
@@ -730,9 +753,9 @@ fn activate_hit(h: Hit) {
                     config::update(|c| *f(c) = !*f(c));
                     // Ligar sem vídeo escolhido abre a escolha; ela mesma aplica.
                     let c = config::get();
-                    if c.wall_enabled && c.wall_video.is_empty() {
+                    if c.wall_enabled && c.wall_file().is_empty() {
                         config::update(|c| c.wall_enabled = false);
-                        choose_video();
+                        choose_wallpaper();
                         return with(|u| u.redraw()).unwrap_or(());
                     }
                     let (old, new) = (startup::mode(&before), startup::mode(&config::get()));
@@ -747,7 +770,16 @@ fn activate_hit(h: Hit) {
                     crate::apply();
                 }
                 Ctl::Seg(f, _) => {
+                    let kind = config::get().wall_kind;
                     config::update(|c| *f(c) = k as u32);
+                    // Trocar o tipo sem arquivo escolhido abre a escolha; desistir mantém o anterior.
+                    let c = config::get();
+                    if c.wall_enabled && c.wall_file().is_empty() {
+                        choose_wallpaper();
+                        if config::get().wall_file().is_empty() {
+                            config::update(|c| c.wall_kind = kind);
+                        }
+                    }
                     config::save();
                     crate::apply();
                     theme_changed();
