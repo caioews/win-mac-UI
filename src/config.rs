@@ -232,6 +232,11 @@ pub fn icons_dir() -> PathBuf {
     exe_dir().join("icones")
 }
 
+/// Onde a escolha do papel de parede animado começa.
+pub fn wallpapers_dir() -> PathBuf {
+    exe_dir().join("wallpapers")
+}
+
 fn file() -> PathBuf {
     exe_dir().join("config.toml")
 }

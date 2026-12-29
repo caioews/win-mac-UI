@@ -6,7 +6,7 @@ use crate::util::*;
 use crate::{apps, startup, web};
 use std::cell::RefCell;
 use std::path::PathBuf;
-use windows::core::{w as wide, Result, HSTRING, PCWSTR, PWSTR};
+use windows::core::{w as wide, Result, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -14,10 +14,11 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::Dialogs::*;
+use windows::Win32::System::Com::*;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_NODEREFERENCELINKS, SIGDN_FILESYSPATH};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const CLASS: PCWSTR = wide!("MacDockSettings");
@@ -388,10 +389,12 @@ fn reset_exceptions() {
 /// Escolher um arquivo já liga o papel de parede animado.
 fn choose_wallpaper() {
     let html = config::get().wall_kind == 1;
+    let dir = config::wallpapers_dir();
+    let _ = std::fs::create_dir_all(&dir);
     let f = if html {
-        pick_file("Página do papel de parede", "Páginas HTML\0*.html;*.htm\0")
+        pick_in(Some(dir), "Página do papel de parede", "Páginas HTML\0*.html;*.htm\0")
     } else {
-        pick_file("Vídeo do papel de parede", "Vídeos\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.webm;*.avi\0")
+        pick_in(Some(dir), "Vídeo do papel de parede", "Vídeos\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.webm;*.avi\0")
     };
     let Some(f) = f else { return };
     config::update(|c| {
@@ -424,21 +427,29 @@ fn reset() {
 }
 
 pub fn pick_file(title: &str, filter: &str) -> Option<PathBuf> {
-    let mut buf = [0u16; 1024];
-    let t = w(title);
-    let f = w(filter);
-    let mut o = OPENFILENAMEW {
-        lStructSize: size_of::<OPENFILENAMEW>() as u32,
-        hwndOwner: with(|u| u.hwnd).unwrap_or_default(),
-        lpstrFilter: PCWSTR(f.as_ptr()),
-        lpstrFile: PWSTR(buf.as_mut_ptr()),
-        nMaxFile: buf.len() as u32,
-        lpstrTitle: PCWSTR(t.as_ptr()),
+    pick_in(None, title, filter)
+}
+
+/// `filter`: nome e extensões, cada um terminado em `\0`. Com `dir`, abre sempre nessa pasta.
+fn pick_in(dir: Option<PathBuf>, title: &str, filter: &str) -> Option<PathBuf> {
+    let owner = with(|u| u.hwnd).unwrap_or_default();
+    let (name, spec) = filter.trim_end_matches('\0').split_once('\0')?;
+    unsafe {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let _ = d.SetTitle(&HSTRING::from(title));
+        let (name, spec) = (HSTRING::from(name), HSTRING::from(spec));
+        let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(spec.as_ptr()) }]);
         // Mantém o caminho do atalho escolhido, em vez do destino dele.
-        Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_NODEREFERENCELINKS,
-        ..Default::default()
-    };
-    unsafe { GetOpenFileNameW(&mut o).as_bool() }.then(|| PathBuf::from(from_w(&buf)))
+        let _ = d.SetOptions(d.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR | FOS_NODEREFERENCELINKS);
+        if let Some(i) = dir.and_then(|p| SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(p.as_path()), None).ok()) {
+            let _ = d.SetFolder(&i);
+        }
+        d.Show(owner).ok()?;
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = PathBuf::from(from_w(p.as_wide()));
+        CoTaskMemFree(Some(p.0 as *const _));
+        Some(path)
+    }
 }
 
 // ------------------------------------------------------------------ interação
