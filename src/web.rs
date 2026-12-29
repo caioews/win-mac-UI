@@ -30,7 +30,8 @@ const ARGS: &str = "--host-resolver-rules=\"MAP * ~NOTFOUND\" --disable-backgrou
 
 /// Controla o ritmo dos quadros de qualquer página. `__md(rodar, intervalo)`; pausada, a última
 /// imagem continua na tela. Os primeiros quadros sempre saem, para a tela não ficar vazia. Com o
-/// limite ligado, os cenários são desenhados sem a ampliação do Windows (os textos não mudam).
+/// limite ligado, os cenários são desenhados sem a ampliação do Windows (os textos não mudam). A pausa inclui as
+/// animações CSS e os vídeos, menos nos 3 primeiros segundos; `setInterval` fica de fora.
 const SCRIPT: &str = r#"(()=>{
 const raf=window.requestAnimationFrame.bind(window),later=window.setTimeout.bind(window);
 let q=new Map(),cur=null,n=0,want=true,gap=GAP,last=0,armed=false,seen=0;
@@ -42,7 +43,18 @@ const tick=t=>{armed=false;if(!on())return;if(gap&&t-last<gap-2)return arm();
 window.requestAnimationFrame=f=>{q.set(++n,f);arm();return n;};
 window.cancelAnimationFrame=i=>{q.delete(i);cur&&cur.delete(i);};
 window.wallpaperRegisterAudioListener=()=>{};
-Object.defineProperty(window,'__md',{value:(w,g)=>{const c=!g!==!gap;want=w;gap=g;c&&window.dispatchEvent(new Event('resize'));arm();}});
+Object.defineProperty(window,'__md',{value:(w,g)=>{const c=!g!==!gap;want=w;gap=g;c&&window.dispatchEvent(new Event('resize'));arm();still();
+ for(let i=0;i<window.length;i++)try{window[i].__md(w,g)}catch(e){}}});
+const play=HTMLMediaElement.prototype.play,held=new Set();let stopped=false,started=[];
+HTMLMediaElement.prototype.play=function(){if(stopped){held.add(this);return Promise.resolve();}
+ started.push(new WeakRef(this));return play.call(this);};
+const hold=()=>{for(const a of document.getAnimations())if(a.playState==='running'){a.pause();held.add(a);}
+ started=started.filter(r=>r.deref());
+ for(const m of new Set([...document.querySelectorAll('video,audio'),...started.map(r=>r.deref())]))if(!m.paused){m.pause();held.add(m);}};
+const still=()=>{if(want){stopped=false;const h=[...held];held.clear();
+  for(const x of h)try{const p=x instanceof HTMLMediaElement?play.call(x):x.play();p&&p.catch(()=>{});}catch(e){}return;}
+ const w=3000-performance.now();if(w>0)return void later(still,w);stopped=true;hold();};
+for(const e of['play','animationstart','transitionrun'])document.addEventListener(e,()=>stopped&&hold(),true);
 const dpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
 if(dpr&&dpr.get)Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>{const v=dpr.get.call(window);return gap?Math.min(v,1):v;}});
 })();"#;
