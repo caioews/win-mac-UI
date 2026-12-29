@@ -205,6 +205,7 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
                     ("Papel de parede animado", "", Toggle(|c| &mut c.wall_enabled), true),
                     ("Tipo", "", Seg(|c| &mut c.wall_kind, names(&["Vídeo", "HTML"])), true),
                     file,
+                    ("Buscar live wallpapers", "desktophut.com", Button("Abrir site", find_wallpapers), true),
                 ],
                 vec![
                     ("Pausar na bateria", "", Toggle(|c| &mut c.wall_battery), on),
@@ -409,6 +410,10 @@ fn choose_wallpaper() {
     });
     config::save();
     crate::apply();
+}
+
+fn find_wallpapers() {
+    apps::launch("https://www.desktophut.com/", "");
 }
 
 fn open_icons() {
