@@ -25,7 +25,7 @@ const W: f32 = 720.0;
 const H: f32 = 844.0;
 const SIDE: f32 = 190.0;
 const ROW: f32 = 42.0;
-const PAGES: [&str; 10] = ["Dock", "Aparência", "Comportamento", "Itens", "Barra superior", "Janelas", "Spotlight", "Mission Control", "Cursor", "Windows"];
+const PAGES: [&str; 11] = ["Dock", "Aparência", "Comportamento", "Itens", "Barra superior", "Janelas", "Spotlight", "Mission Control", "Cursor", "Papel de parede", "Windows"];
 const T_ANIM: usize = 1;
 
 type Bool = fn(&mut Config) -> &mut bool;
@@ -38,12 +38,14 @@ enum Ctl {
     Slider(Num, f32, f32, f32, &'static str),
     Seg(Opt, Vec<String>),
     Button(&'static str, fn()),
+    /// Botão que escolhe um arquivo; o nome dele aparece sob o rótulo.
+    File(String, fn()),
     Text(String),
 }
 
 struct Row {
     label: &'static str,
-    hint: &'static str,
+    hint: String,
     ctl: Ctl,
     on: bool,
     rect: D2D_RECT_F,
@@ -189,6 +191,20 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
             ("Cursor do Mac", "", Toggle(|c| &mut c.cursor_enabled), true),
             ("Tamanho", "", Seg(|c| &mut c.cursor_size, names(&["Normal", "Grande", "Extra"])), c.cursor_enabled),
         ]],
+        9 => {
+            let on = c.wall_enabled;
+            let name = std::path::Path::new(&c.wall_video).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            vec![
+                vec![
+                    ("Papel de parede animado", "", Toggle(|c| &mut c.wall_enabled), true),
+                    ("Vídeo", "", File(name, choose_video), true),
+                ],
+                vec![
+                    ("Pausar na bateria", "", Toggle(|c| &mut c.wall_battery), on),
+                    ("Limitar a 30 quadros por segundo", "", Toggle(|c| &mut c.wall_limit), on),
+                ],
+            ]
+        }
         _ => vec![
             vec![(
                 "Ocultar a barra de tarefas",
@@ -214,6 +230,7 @@ fn layout(page: usize, c: &Config) -> Vec<Row> {
     for g in groups(page, c) {
         let n = g.len();
         for (i, (label, hint, ctl, on)) in g.into_iter().enumerate() {
+            let hint = if let Ctl::File(name, _) = &ctl { name.clone() } else { hint.to_string() };
             let h = if hint.is_empty() { ROW } else { ROW + 12.0 };
             out.push(Row {
                 label, hint, ctl, on,
@@ -362,6 +379,18 @@ fn reset_exceptions() {
     crate::apply();
 }
 
+/// Escolher um vídeo já liga o papel de parede animado.
+fn choose_video() {
+    let types = "Vídeos\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.webm;*.avi\0";
+    let Some(f) = pick_file("Vídeo do papel de parede", types) else { return };
+    config::update(|c| {
+        c.wall_video = f.to_string_lossy().into_owned();
+        c.wall_enabled = true;
+    });
+    config::save();
+    crate::apply();
+}
+
 fn open_icons() {
     let d = config::icons_dir();
     let _ = std::fs::create_dir_all(&d);
@@ -454,7 +483,7 @@ impl Ui {
                 }
                 Ctl::Seg(_, l) => (0..l.len()).find(|k| inside(&seg_rect(&r.rect, l.len(), *k), self.mouse)).map(|k| Hit::Row(i, k)),
                 Ctl::Text(_) => None,
-                Ctl::Button(..) => inside(&button_rect(&r.rect), self.mouse).then_some(Hit::Row(i, 0)),
+                Ctl::Button(..) | Ctl::File(..) => inside(&button_rect(&r.rect), self.mouse).then_some(Hit::Row(i, 0)),
             };
         }
         None
@@ -598,7 +627,7 @@ impl Ui {
                 let mut tr = D2D_RECT_F { left: q.left + 14.0, right: q.right - 60.0, ..q };
                 if !r.hint.is_empty() {
                     let hr = D2D_RECT_F { top: cy + 1.0, bottom: cy + 21.0, ..tr };
-                    self.text(rt, r.hint, 11.5, false, hr, DWRITE_TEXT_ALIGNMENT_LEADING, if r.on { dim } else { off })?;
+                    self.text(rt, &r.hint, 11.5, false, hr, DWRITE_TEXT_ALIGNMENT_LEADING, if r.on { dim } else { off })?;
                     tr.top = cy - 20.0;
                     tr.bottom = cy + 2.0;
                 }
@@ -654,7 +683,8 @@ impl Ui {
                         let r2 = D2D_RECT_F { left: q.left + 130.0, right: q.right - 14.0, ..q };
                         self.text(rt, s, 12.5, false, r2, DWRITE_TEXT_ALIGNMENT_TRAILING, if r.on { dim } else { off })?;
                     }
-                    Ctl::Button(s, _) => {
+                    Ctl::Button(..) | Ctl::File(..) => {
+                        let s = if let Ctl::Button(s, _) = &r.ctl { s } else { "Escolher…" };
                         let b = button_rect(&q);
                         round(b, 7.0, track)?;
                         if hot == Some(Hit::Row(i, 0)) {
@@ -698,6 +728,13 @@ fn activate_hit(h: Hit) {
                 Ctl::Toggle(f) => {
                     let before = config::get();
                     config::update(|c| *f(c) = !*f(c));
+                    // Ligar sem vídeo escolhido abre a escolha; ela mesma aplica.
+                    let c = config::get();
+                    if c.wall_enabled && c.wall_video.is_empty() {
+                        config::update(|c| c.wall_enabled = false);
+                        choose_video();
+                        return with(|u| u.redraw()).unwrap_or(());
+                    }
                     let (old, new) = (startup::mode(&before), startup::mode(&config::get()));
                     if let Err(e) = startup::change(hwnd, old, new) {
                         config::update(|c| (c.start_with_windows, c.start_first) = (before.start_with_windows, before.start_first));
@@ -715,7 +752,7 @@ fn activate_hit(h: Hit) {
                     crate::apply();
                     theme_changed();
                 }
-                Ctl::Button(_, act) => act(),
+                Ctl::Button(_, act) | Ctl::File(_, act) => act(),
                 Ctl::Slider(..) | Ctl::Text(_) => {}
             }
         }

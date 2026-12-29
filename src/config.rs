@@ -90,6 +90,14 @@ pub struct Config {
     /// 0 = normal, 1 = grande, 2 = extra
     pub cursor_size: u32,
 
+    /// Papel de parede animado.
+    pub wall_enabled: bool,
+    pub wall_video: String,
+    /// Pausa fora da tomada.
+    pub wall_battery: bool,
+    /// No máximo 30 quadros por segundo.
+    pub wall_limit: bool,
+
     /// Rede, volume e bateria abrem a Central de Controle em vez do painel do Windows.
     pub control_enabled: bool,
 
@@ -159,6 +167,10 @@ impl Default for Config {
             mission_icon: true,
             cursor_enabled: true,
             cursor_size: 0,
+            wall_enabled: false,
+            wall_video: String::new(),
+            wall_battery: true,
+            wall_limit: true,
             control_enabled: true,
             pins: None,
         }
@@ -168,7 +180,7 @@ impl Default for Config {
 impl Config {
     /// Há alguma modificação ligada? Sem nenhuma, o programa não precisa ficar aberto.
     pub fn anything_on(&self) -> bool {
-        self.dock_enabled || self.bar_enabled || self.buttons_enabled || self.spotlight_enabled || self.mission_enabled || self.cursor_enabled || self.genie_enabled
+        self.dock_enabled || self.bar_enabled || self.buttons_enabled || self.spotlight_enabled || self.mission_enabled || self.cursor_enabled || self.genie_enabled || self.wall_enabled
     }
 
     /// Impede que valores editados à mão no arquivo quebrem o layout.

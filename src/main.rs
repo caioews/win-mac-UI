@@ -25,6 +25,7 @@ mod status;
 mod taskbar;
 mod tray;
 mod util;
+mod wallpaper;
 
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -66,6 +67,7 @@ pub fn apply() {
     mission::apply();
     cursor::apply();
     genie::apply();
+    wallpaper::apply();
 }
 
 /// O driver de vídeo reiniciou: recria tudo, mas só depois de sair da janela atual.
@@ -85,6 +87,12 @@ fn main() {
         Some("--vigia") => {
             if let Some(pid) = args.get(2).and_then(|p| p.parse().ok()) {
                 taskbar::watchdog(pid);
+            }
+            return;
+        }
+        Some("--fundo") => {
+            if let Some(pid) = args.get(2).and_then(|p| p.parse().ok()) {
+                wallpaper::run(pid);
             }
             return;
         }
@@ -186,6 +194,7 @@ fn main() {
         }
         // A barra de tarefas volta primeiro, aconteça o que acontecer depois.
         taskbar::restore();
+        wallpaper::destroy();
         cursor::destroy();
         genie::destroy();
         control::close(false);
