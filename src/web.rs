@@ -29,10 +29,11 @@ const ARGS: &str = "--host-resolver-rules=\"MAP * ~NOTFOUND\" --disable-backgrou
     --renderer-process-limit=1 --autoplay-policy=no-user-gesture-required";
 
 /// Controla o ritmo dos quadros de qualquer página. `__md(rodar, intervalo)`; pausada, a última
-/// imagem continua na tela. Os primeiros quadros sempre saem, para a tela não ficar vazia.
+/// imagem continua na tela. Os primeiros quadros sempre saem, para a tela não ficar vazia. Com o
+/// limite ligado, os cenários são desenhados sem a ampliação do Windows (os textos não mudam).
 const SCRIPT: &str = r#"(()=>{
 const raf=window.requestAnimationFrame.bind(window),later=window.setTimeout.bind(window);
-let q=new Map(),cur=null,n=0,want=true,gap=0,last=0,armed=false,seen=0;
+let q=new Map(),cur=null,n=0,want=true,gap=GAP,last=0,armed=false,seen=0;
 const on=()=>want||seen<30;
 const arm=()=>{if(armed||!on()||!q.size)return;armed=true;
  const w=gap?last+gap-performance.now()-4:0;w>4?later(()=>raf(tick),w):raf(tick);};
@@ -41,7 +42,9 @@ const tick=t=>{armed=false;if(!on())return;if(gap&&t-last<gap-2)return arm();
 window.requestAnimationFrame=f=>{q.set(++n,f);arm();return n;};
 window.cancelAnimationFrame=i=>{q.delete(i);cur&&cur.delete(i);};
 window.wallpaperRegisterAudioListener=()=>{};
-Object.defineProperty(window,'__md',{value:(w,g)=>{want=w;gap=g;arm();}});
+Object.defineProperty(window,'__md',{value:(w,g)=>{const c=!g!==!gap;want=w;gap=g;c&&window.dispatchEvent(new Event('resize'));arm();}});
+const dpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');
+if(dpr&&dpr.get)Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>{const v=dpr.get.call(window);return gap?Math.min(v,1):v;}});
 })();"#;
 
 struct View {
@@ -269,7 +272,8 @@ unsafe fn setup(h: HWND, rect: RECT, mouse: ICoreWebView2CompositionController) 
         }
         Ok(())
     })), &mut t)?;
-    page.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(SCRIPT), None)?;
+    let limit = with(|s| s.limit) == Some(true);
+    page.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(SCRIPT.replace("GAP", &gap(limit).to_string())), None)?;
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     page.Navigate(&HSTRING::from(format!("{base}{}", encode(&name))))?;
     Ok(View { mouse, ctl, page, rect, _visual: (dev, target, visual) })
@@ -301,13 +305,21 @@ pub fn let_mouse_through() {
     }
 }
 
+/// Intervalo mínimo entre quadros, em milissegundos.
+fn gap(limit: bool) -> f64 {
+    if limit { 1000.0 / 30.0 } else { 0.0 }
+}
+
 /// Passa às páginas o ritmo atual.
 fn tell() {
     let Some((pages, play, limit)) = with(|s| (s.views.iter().map(|v| v.page.clone()).collect::<Vec<_>>(), s.play, s.limit)) else { return };
-    let js = HSTRING::from(format!("window.__md&&__md({play},{})", if limit { 1000.0 / 30.0 } else { 0.0 }));
+    let js = HSTRING::from(format!("window.__md&&__md({play},{})", gap(limit)));
+    let level = if play { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW };
     for p in pages {
         unsafe {
             let _ = p.ExecuteScript(&js, None);
+            // Parada, a página devolve a memória que não precisa para manter a imagem.
+            let _ = p.cast::<ICoreWebView2_19>().and_then(|p| p.SetMemoryUsageTargetLevel(level));
         }
     }
 }

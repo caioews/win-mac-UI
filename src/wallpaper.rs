@@ -26,6 +26,7 @@ use windows::Win32::System::Power::*;
 use windows::Win32::System::StationsAndDesktops::*;
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -40,6 +41,7 @@ const T_LAYOUT: usize = 2;
 /// O motor da página foi encerrado.
 const WM_LOST: u32 = WM_APP + 4;
 const T_RESTART: usize = 3;
+const T_SOON: usize = 4;
 /// Código de saída quando o arquivo não abre; evita insistir nele.
 const BAD_VIDEO: i32 = 3;
 
@@ -207,8 +209,11 @@ struct Host {
     tx: Option<Sender<Msg>>,
     restarts: u32,
     ready: bool,
-    playing: bool,
+    /// `None`: a página ou o vídeo ainda não sabe se deve rodar.
+    playing: Option<bool>,
     display_on: bool,
+    /// Pausar na bateria.
+    battery: bool,
 }
 
 thread_local! {
@@ -277,9 +282,9 @@ impl Host {
         if self.tx.is_none() {
             crate::web::let_mouse_through();
         }
-        let play = self.display_on && !saving_power(config::get().wall_battery) && !locked() && desktop_visible(self.parent);
-        if play != self.playing {
-            self.playing = play;
+        let play = self.display_on && !saving_power(self.battery) && !locked() && desktop_visible(self.parent);
+        if self.playing != Some(play) {
+            self.playing = Some(play);
             match &self.tx {
                 Some(tx) => drop(tx.send(Msg::Play(play))),
                 None => crate::web::play(play),
@@ -287,8 +292,9 @@ impl Host {
         }
     }
 
-    fn load(&self) {
+    fn load(&mut self) {
         let c = config::get();
+        self.battery = c.wall_battery;
         match &self.tx {
             Some(tx) => drop(tx.send(Msg::Load(PathBuf::from(c.wall_video), c.wall_limit))),
             None => crate::web::limit(c.wall_limit),
@@ -307,6 +313,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             if wp.0 == T_LAYOUT {
                 let _ = KillTimer(h, T_LAYOUT);
                 with(|s| s.attach());
+            }
+            if wp.0 == T_SOON {
+                let _ = KillTimer(h, T_SOON);
             }
             with(|s| s.check());
         }
@@ -377,6 +386,10 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
     LRESULT(0)
 }
 
+unsafe extern "system" fn on_event(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+    with(|s| SetTimer(s.main, T_SOON, 150, None));
+}
+
 unsafe extern "system" fn view_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_ERASEBKGND => LRESULT(1),
@@ -387,7 +400,7 @@ unsafe extern "system" fn view_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
 fn open_page(main: HWND) {
     let c = config::get();
     crate::web::open(main, Path::new(&c.wall_html), c.wall_limit, (WM_READY, WM_FAIL, WM_LOST));
-    with(|s| s.playing = true);
+    with(|s| s.playing = None);
 }
 
 /// Corpo do processo `--fundo`.
@@ -429,17 +442,24 @@ pub fn run(parent: u32) {
         });
         let page = tx.is_none();
 
-        HOST.with(|h| *h.borrow_mut() = Some(Host { main, parent, views: vec![], tx, restarts: 0, ready: false, playing: false, display_on: true }));
+        HOST.with(|h| *h.borrow_mut() = Some(Host { main, parent, views: vec![], tx, restarts: 0, ready: false, playing: None, display_on: true, battery: false }));
         if page {
             open_page(main);
-            with(|s| s.playing = false);
         }
         with(|s| {
             s.load();
             s.check();
             let _ = RegisterPowerSettingNotification(HANDLE(s.main.0), &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         });
-        SetTimer(main, T_CHECK, 500, None);
+        // As janelas avisam quando algo muda; a conferência periódica pega o que não gera aviso.
+        for (a, b) in [
+            (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+        ] {
+            SetWinEventHook(a, b, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT);
+        }
+        slow_timer(main, T_CHECK);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);

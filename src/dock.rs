@@ -275,7 +275,7 @@ impl Dock {
             ] {
                 hooks.push(SetWinEventHook(a, b, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
             }
-            SetTimer(input, T_TICK, 2000, None);
+            slow_timer(input, T_TICK);
 
             // Aviso do sistema quando a lixeira muda (cheia/vazia).
             let mut notify = 0;
@@ -458,6 +458,7 @@ impl Dock {
             if let Some(p) = old.iter().position(|i| i.key == key) {
                 let mut it = old.remove(p);
                 changed |= p != 0 || it.leaving;
+                self.dirty |= it.windows.is_empty() != windows.is_empty();
                 it.leaving = false;
                 it.pin = pin;
                 it.args = args;
@@ -505,7 +506,8 @@ impl Dock {
                 let _ = self.style();
             }
         }
-        self.dirty = true;
+        // Sem novidade, nada é redesenhado.
+        self.dirty |= changed;
         self.check_fullscreen();
     }
 

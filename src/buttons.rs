@@ -127,7 +127,7 @@ pub fn apply() {
         with(|m| {
             if m.cfg != cfg {
                 m.cfg = cfg;
-                m.sync();
+                m.sync(false);
             }
         });
         return;
@@ -135,7 +135,7 @@ pub fn apply() {
     match Manager::new(cfg) {
         Ok(m) => {
             MANAGER.with(|c| *c.borrow_mut() = Some(m));
-            with(|m| m.sync());
+            with(|m| m.sync(false));
         }
         Err(e) => crate::error_box(&format!("Não foi possível criar os botões das janelas.\n\n{e}")),
     }
@@ -507,7 +507,7 @@ impl Manager {
             ] {
                 hooks.push(SetWinEventHook(a, b, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
             }
-            SetTimer(hwnd, T_TICK, 2000, None);
+            slow_timer(hwnd, T_TICK);
             Ok(Self { hwnd, cfg, hooks, movement: HashMap::new(), windows: HashMap::new(), exes: HashMap::new() })
         }
     }
@@ -525,8 +525,9 @@ impl Manager {
         !is_exception(&self.cfg, exe)
     }
 
-    /// Confere todas as janelas: cria, remove, reposiciona e redesenha o que mudou.
-    fn sync(&mut self) {
+    /// Confere todas as janelas: cria, remove, reposiciona e redesenha o que mudou. Na conferência
+    /// periódica (`idle`), só a janela ativa tem a cor relida: copiar a tela é a parte cara.
+    fn sync(&mut self, idle: bool) {
         unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
             (*(l.0 as *mut Vec<HWND>)).push(h);
             TRUE
@@ -542,11 +543,13 @@ impl Manager {
         }
         self.exes.retain(|k, _| unsafe { IsWindow(HWND(k.0 as *mut _)).as_bool() });
         self.watch_movement(&alive);
+        let front = unsafe { GetForegroundWindow() };
         for h in alive {
             if !self.windows.contains_key(&(h.0 as isize)) {
                 self.create(h);
             }
-            self.update(h, true);
+            let full = !idle || h == front || self.windows.get(&(h.0 as isize)).is_some_and(|o| o.area.is_none());
+            self.update(h, full);
         }
     }
 
@@ -652,7 +655,10 @@ impl Manager {
                 let top = |w: HWND| GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
                 if !top(h) && (above.is_invalid() || top(above)) { HWND_TOP } else if above.is_invalid() { HWND_TOPMOST } else { above }
             };
-            let _ = SetWindowPos(o.hwnd, after, x, y, a.w, a.h, flags);
+            let same = above == o.hwnd && window_rect(o.hwnd) == Some(RECT { left: x, top: y, right: x + a.w, bottom: y + a.h });
+            if !same {
+                let _ = SetWindowPos(o.hwnd, after, x, y, a.w, a.h, flags);
+            }
             if above != o.hwnd && GetWindow(h, GW_HWNDPREV).unwrap_or_default() != o.hwnd {
                 // O Windows não deixa um programa em segundo plano subir ao topo. Alternativa: pôr os
                 // botões logo abaixo da janela e então a janela logo abaixo deles.
@@ -745,7 +751,7 @@ unsafe extern "system" fn manager_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             if wp.0 != T_TICK {
                 let _ = KillTimer(h, wp.0);
             }
-            with(|m| m.sync());
+            with(|m| m.sync(wp.0 == T_TICK));
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
             SetTimer(h, T_SETTLE, 400, None);

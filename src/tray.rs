@@ -97,7 +97,7 @@ pub fn start(listener: HWND) {
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
         raise(h);
         SetWindowLongPtrW(h, GWLP_USERDATA, real().0 as isize);
-        SetTimer(h, T_TOP, 1000, None);
+        crate::util::slow_timer(h, T_TOP);
         // Alguns programas perdem o primeiro pedido.
         SetTimer(h, T_AGAIN, 8000, None);
         ask_again();

@@ -54,7 +54,8 @@ enum Kind {
 /// Tudo o que aparece desenhado. Só redesenha quando isto muda.
 #[derive(Clone, PartialEq, Default)]
 struct Content {
-    clock: Option<String>,
+    /// Largura do relógio; o texto fica em camada própria, porque muda sozinho.
+    clock: Option<f32>,
     tray: bool,
     network: Option<Network>,
     volume: Option<Volume>,
@@ -86,6 +87,9 @@ struct Bar {
     tint: SpriteVisual,
     line: SpriteVisual,
     content: SpriteVisual,
+    clock: SpriteVisual,
+    /// Texto, tema, escala e largura do relógio na tela.
+    shown_clock: (String, bool, f32, f32),
     left: SpriteVisual,
     active: Active,
     shown_left: Left,
@@ -171,8 +175,8 @@ impl Bar {
             target.SetRoot(&root)?;
             let backdrop = c.CreateSpriteVisual()?;
             backdrop.SetBrush(&c.CreateHostBackdropBrush()?)?;
-            let (tint, line, content, left) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
-            for v in [&backdrop, &tint, &line, &content, &left] {
+            let (tint, line, content, clock, left) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+            for v in [&backdrop, &tint, &line, &content, &clock, &left] {
                 root.Children()?.InsertAtTop(v)?;
             }
             let power = [GUID_BATTERY_PERCENTAGE_REMAINING, GUID_ACDC_POWER_SOURCE]
@@ -183,10 +187,10 @@ impl Bar {
                 EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(on_foreground), 0, 0,
                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
             );
-            SetTimer(hwnd, T_TICK, 2000, None);
+            slow_timer(hwnd, T_TICK);
             refresh_network(hwnd);
             let mut b = Bar {
-                _target: target, hwnd, backdrop, tint, line, content, left, gfx,
+                _target: target, hwnd, backdrop, tint, line, content, clock, shown_clock: Default::default(), left, gfx,
                 active: Active::default(), shown_left: Left::default(), left_areas: vec![], open: None, switch: None, closed: None,
                 dark: is_dark(cfg.theme), cfg, mon: Monitor { handle: 0, rect: RECT::default(), scale: 1.0 },
                 shown: Content::default(), areas: vec![], hover: None, tracking: false, wheel: 0, ticks: 0,
@@ -272,19 +276,19 @@ impl Bar {
 
     /// Lê os dados atuais e redesenha apenas se algo visível mudou.
     fn update(&mut self) {
-        let c = &self.cfg;
-        let mut clock_text = None;
+        let mut clock_width = None;
         unsafe {
-            if c.bar_clock {
-                let (text, wait) = clock(c.bar_date, c.bar_seconds);
-                clock_text = Some(text);
+            if self.cfg.bar_clock {
+                let (text, wait) = clock(self.cfg.bar_date, self.cfg.bar_seconds);
+                clock_width = self.draw_clock(text).ok();
                 SetTimer(self.hwnd, T_CLOCK, wait, None);
             } else {
                 let _ = KillTimer(self.hwnd, T_CLOCK);
             }
         }
+        let c = &self.cfg;
         let next = Content {
-            clock: clock_text,
+            clock: clock_width,
             tray: c.bar_tray,
             network: c.bar_network.then(network),
             volume: self.audio.as_ref().filter(|_| c.bar_volume).and_then(|a| a.get()),
@@ -369,7 +373,7 @@ impl Bar {
         let width = x.ceil();
         let brush = self.gfx.surface(width, h, |ctx| unsafe {
             ctx.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            let fg = if l.dark { rgba(255, 255, 255, 0.95) } else { rgba(0, 0, 0, 0.88) };
+            let fg = ink(l.dark);
             let ink = ctx.CreateSolidColorBrush(&fg, None)?;
             for (kind, tl, x, w) in &parts {
                 if l.lit == Some(*kind) {
@@ -396,29 +400,48 @@ impl Bar {
         }
     }
 
-    fn draw(&mut self, c: &Content) -> Result<()> {
-        let s = c.scale;
-        let h = self.height() as f32;
-        let format = |size: f32, bold: bool| unsafe {
+    /// Redesenha só o texto do relógio, se mudou. Devolve a largura dele.
+    fn draw_clock(&mut self, text: String) -> Result<f32> {
+        let (dark, s, h) = (self.dark, self.mon.scale, self.height() as f32);
+        let old = &self.shown_clock;
+        if old.0 == text && old.1 == dark && old.2 == s {
+            return Ok(old.3);
+        }
+        let (layout, w) = self.text(&text, 13.0 * s, true, h)?;
+        let brush = self.gfx.surface(w.max(1.0), h, |ctx| unsafe {
+            ctx.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            let ink = ctx.CreateSolidColorBrush(&ink(dark), None)?;
+            ctx.DrawTextLayout(D2D_POINT_2F { x: 0.0, y: 0.0 }, &layout, &ink, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            Ok(())
+        })?;
+        self.clock.SetBrush(&brush)?;
+        self.clock.SetSize(Vector2 { X: w, Y: h })?;
+        self.shown_clock = (text, dark, s, w);
+        Ok(w)
+    }
+
+    fn text(&self, text: &str, size: f32, bold: bool, h: f32) -> Result<(IDWriteTextLayout, f32)> {
+        unsafe {
             let f = self.gfx.dwrite.CreateTextFormat(
                 &HSTRING::from(FONT), None,
                 if bold { DWRITE_FONT_WEIGHT_MEDIUM } else { DWRITE_FONT_WEIGHT_NORMAL },
-                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size * s, wide!("pt-BR"),
+                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, wide!("pt-BR"),
             )?;
             f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            Ok::<_, windows::core::Error>(f)
-        };
-        let measure = |text: &str, f: &IDWriteTextFormat| unsafe {
             let t: Vec<u16> = text.encode_utf16().collect();
-            let l = self.gfx.dwrite.CreateTextLayout(&t, f, 2000.0, h)?;
+            let l = self.gfx.dwrite.CreateTextLayout(&t, &f, 2000.0, h)?;
             let mut m = DWRITE_TEXT_METRICS::default();
             l.GetMetrics(&mut m)?;
-            Ok::<_, windows::core::Error>((l, m.width.ceil()))
-        };
-        let clock_layout = c.clock.as_ref().map(|t| measure(t, &format(13.0, true)?)).transpose()?;
+            Ok((l, m.width.ceil()))
+        }
+    }
+
+    fn draw(&mut self, c: &Content) -> Result<()> {
+        let s = c.scale;
+        let h = self.height() as f32;
         let pct_layout = match c.battery.filter(|_| c.percent) {
-            Some(b) => Some(measure(&format!("{}%", b.percent), &format(12.0, false)?)?),
+            Some(b) => Some(self.text(&format!("{}%", b.percent), 12.0 * s, false, h)?),
             None => None,
         };
 
@@ -446,9 +469,10 @@ impl Bar {
         if c.search {
             parts.push((Kind::Search, 16.0 * s));
         }
-        if let Some((_, w)) = &clock_layout {
-            parts.push((Kind::Clock, *w));
+        if let Some(w) = c.clock {
+            parts.push((Kind::Clock, w));
         }
+        self.clock.SetIsVisible(c.clock.is_some())?;
         let total: f32 = parts.iter().map(|p| p.1 + pad * 2.0).sum();
         if parts.is_empty() {
             self.areas.clear();
@@ -460,7 +484,7 @@ impl Bar {
         let mut areas = vec![];
         let brush = self.gfx.surface(width, h, |ctx| unsafe {
             ctx.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            let fg = if c.dark { rgba(255, 255, 255, 0.95) } else { rgba(0, 0, 0, 0.88) };
+            let fg = ink(c.dark);
             let ink = ctx.CreateSolidColorBrush(&fg, None)?;
             let faint = ctx.CreateSolidColorBrush(&D2D1_COLOR_F { a: 0.30, ..fg }, None)?;
             let pen = Pen { gfx: &self.gfx, ctx, ink: &ink, faint: &faint, s, cy: (h / 2.0).round() };
@@ -488,12 +512,7 @@ impl Bar {
                         }
                         pen.battery(bx, c.battery.unwrap())?;
                     }
-                    Kind::Menu(_) | Kind::More => {}
-                    Kind::Clock => {
-                        if let Some((l, _)) = &clock_layout {
-                            ctx.DrawTextLayout(D2D_POINT_2F { x: x0, y: 0.0 }, l, &ink, D2D1_DRAW_TEXT_OPTIONS_NONE);
-                        }
-                    }
+                    Kind::Menu(_) | Kind::More | Kind::Clock => {}
                 }
                 areas.push((*kind, left + x, left + end));
                 x = end;
@@ -504,6 +523,9 @@ impl Bar {
             let r = self.mon.rect;
             let (left, right) = (r.left + a.1 as i32, r.left + a.2 as i32);
             tray::set_anchor(RECT { left, top: r.top, right, bottom: r.top + self.height() });
+        }
+        if let Some(a) = areas.iter().find(|a| a.0 == Kind::Clock) {
+            self.clock.SetOffset(Vector3 { X: a.1 + pad, Y: 0.0, Z: 0.0 })?;
         }
         self.areas = areas;
         self.content.SetBrush(&brush)?;
@@ -552,6 +574,10 @@ impl Drop for Bar {
             let _ = DestroyWindow(self.hwnd);
         }
     }
+}
+
+fn ink(dark: bool) -> D2D1_COLOR_F {
+    if dark { rgba(255, 255, 255, 0.95) } else { rgba(0, 0, 0, 0.88) }
 }
 
 fn pick_monitor(cfg: &Config) -> Option<Monitor> {

@@ -5,6 +5,13 @@ use windows::Win32::System::Registry::*;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// Conferência periódica, a cada 2 s. A folga deixa o Windows juntar os despertares e poupar energia.
+pub fn slow_timer(h: HWND, id: usize) {
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SetCoalescableTimer(h, id, 2000, None, 500);
+    }
+}
+
 pub fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
