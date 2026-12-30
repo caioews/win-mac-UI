@@ -45,6 +45,15 @@ Se o compilador for o GNU e a pasta tiver acento no nome, a ligação falha. Nes
 - As configurações ficam em `config.toml`, ao lado do executável.
 - Para trocar o ícone de um programa, coloque um PNG em `icones\<nome do exe>.png` ou use o botão direito na dock.
 
+## Wallpapers
+
+O pacote traz quatro papéis de parede animados na pasta `wallpapers`, ao lado do executável:
+
+- **3D Swords** e **Katana Ink** — páginas HTML interativas
+- **Arknights Endfield: Foundation of the Void** e **Hakurei Reimu Ripples** — vídeos
+
+Em Ajustes, escolha a página ou o vídeo nessa pasta. Os wallpapers são de outros autores; as fontes e os créditos estão em [recursos/wallpapers/ORIGEM.txt](recursos/wallpapers/ORIGEM.txt). O workflow de release copia a pasta para `dist\wallpapers`.
+
 ## Organização do código
 
 | Arquivo | Conteúdo |

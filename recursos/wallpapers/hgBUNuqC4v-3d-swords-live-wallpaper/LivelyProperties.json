@@ -1,0 +1,138 @@
+{
+  "sword": {
+    "type": "dropdown",
+    "text": "Sword",
+    "value": 0,
+    "items": [
+      "Enten",
+      "Cloud Gouger",
+      "Magatsumi",
+      "Kumeyuri",
+      "Tobimune",
+      "Koyoi"
+    ]
+  },
+  "styleenten": {
+    "type": "dropdown",
+    "text": "Style · Enten",
+    "value": 0,
+    "items": [
+      "Enten",
+      "Kuro",
+      "Aka",
+      "Nishiki"
+    ]
+  },
+  "stylekuregumo": {
+    "type": "dropdown",
+    "text": "Style · Cloud Gouger",
+    "value": 0,
+    "items": [
+      "Kuregumo",
+      "Mei",
+      "Yui",
+      "Kou"
+    ]
+  },
+  "stylemagatsumi": {
+    "type": "dropdown",
+    "text": "Style · Magatsumi",
+    "value": 0,
+    "items": [
+      "Shinuchi",
+      "Spider",
+      "Dragonfly",
+      "Centipede",
+      "Butterfly"
+    ]
+  },
+  "stylekumeyuri": {
+    "type": "dropdown",
+    "text": "Style · Kumeyuri",
+    "value": 0,
+    "items": [
+      "Kumeyuri",
+      "Banquet",
+      "Play"
+    ]
+  },
+  "styletobimune": {
+    "type": "dropdown",
+    "text": "Style · Tobimune",
+    "value": 0,
+    "items": [
+      "Tobimune",
+      "Crow",
+      "Owl",
+      "Suzaku"
+    ]
+  },
+  "stylekoyoi": {
+    "type": "dropdown",
+    "text": "Style · Koyoi",
+    "value": 0,
+    "items": [
+      "Koyoi",
+      "Yuri",
+      "Mimosa"
+    ]
+  },
+  "camera": {
+    "type": "dropdown",
+    "text": "Camera view",
+    "value": 0,
+    "items": [
+      "Default",
+      "Point",
+      "Guard",
+      "Hilt"
+    ]
+  },
+  "cameraenten": {
+    "type": "dropdown",
+    "text": "Camera view",
+    "value": 0,
+    "items": [
+      "Default",
+      "Point",
+      "Goldfish",
+      "Guard",
+      "Hilt"
+    ]
+  },
+  "scabbard": {
+    "type": "checkbox",
+    "text": "Scabbard",
+    "value": false
+  },
+  "dhclock": {
+    "type": "checkbox",
+    "text": "Clock",
+    "value": true
+  },
+  "dhclocksize": {
+    "type": "slider",
+    "text": "Clock size",
+    "value": 55,
+    "min": 30,
+    "max": 100,
+    "tick": 70,
+    "step": 1
+  },
+  "dhclockpos": {
+    "type": "dropdown",
+    "text": "Clock position",
+    "value": 0,
+    "items": [
+      "Top left",
+      "Top right",
+      "Centre",
+      "Bottom left"
+    ]
+  },
+  "dhclock24": {
+    "type": "checkbox",
+    "text": "24-hour clock",
+    "value": true
+  }
+}

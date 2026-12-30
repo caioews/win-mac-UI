@@ -1,0 +1,14 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "3D Swords",
+  "Thumbnail": "preview.jpg",
+  "Preview": "preview.gif",
+  "Desc": "Original interactive artwork and code: kagurabachi.cobanov.dev. Kagurabachi by Takeru Hokazono. Typeface: Jersey 10. Unofficial fan adaptation.",
+  "Author": "DesktopHut",
+  "License": "",
+  "Contact": "https://desktophut.com",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

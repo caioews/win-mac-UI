@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><script>window.DH_CFG={"id": "swords", "title": "3D Swords", "accent": "#8adde8", "credit": "Original interactive artwork and code: kagurabachi.cobanov.dev. Kagurabachi by Takeru Hokazono. Typeface: Jersey 10. Unofficial fan adaptation.", "props": {"camera": {"condition": "sword.value !== 'enten'", "index": 7, "options": [{"label": "Default", "value": "default"}, {"label": "Point", "value": "point"}, {"label": "Guard", "value": "guard"}, {"label": "Hilt", "value": "hilt"}], "order": 107, "text": "Camera view", "type": "combo", "value": "default"}, "cameraenten": {"condition": "sword.value === 'enten'", "index": 8, "options": [{"label": "Default", "value": "default"}, {"label": "Point", "value": "point"}, {"label": "Goldfish", "value": "goldfish"}, {"label": "Guard", "value": "guard"}, {"label": "Hilt", "value": "hilt"}], "order": 108, "text": "Camera view", "type": "combo", "value": "default"}, "scabbard": {"index": 9, "order": 109, "text": "Scabbard", "type": "bool", "value": false}, "styleenten": {"condition": "sword.value === 'enten'", "index": 1, "options": [{"label": "Enten", "value": "0"}, {"label": "Kuro", "value": "1"}, {"label": "Aka", "value": "2"}, {"label": "Nishiki", "value": "3"}], "order": 101, "text": "Style · Enten", "type": "combo", "value": "0"}, "stylekoyoi": {"condition": "sword.value === 'koyoi'", "index": 6, "options": [{"label": "Koyoi", "value": "0"}, {"label": "Yuri", "value": "1"}, {"label": "Mimosa", "value": "2"}], "order": 106, "text": "Style · Koyoi", "type": "combo", "value": "0"}, "stylekumeyuri": {"condition": "sword.value === 'kumeyuri'", "index": 4, "options": [{"label": "Kumeyuri", "value": "0"}, {"label": "Banquet", "value": "1"}, {"label": "Play", "value": "2"}], "order": 104, "text": "Style · Kumeyuri", "type": "combo", "value": "0"}, "stylekuregumo": {"condition": "sword.value === 'kuregumo'", "index": 2, "options": [{"label": "Kuregumo", "value": "0"}, {"label": "Mei", "value": "1"}, {"label": "Yui", "value": "2"}, {"label": "Kou", "value": "3"}], "order": 102, "text": "Style · Cloud Gouger", "type": "combo", "value": "0"}, "stylemagatsumi": {"condition": "sword.value === 'magatsumi'", "index": 3, "options": [{"label": "Shinuchi", "value": "0"}, {"label": "Spider", "value": "1"}, {"label": "Dragonfly", "value": "2"}, {"label": "Centipede", "value": "3"}, {"label": "Butterfly", "value": "4"}], "order": 103, "text": "Style · Magatsumi", "type": "combo", "value": "0"}, "styletobimune": {"condition": "sword.value === 'tobimune'", "index": 5, "options": [{"label": "Tobimune", "value": "0"}, {"label": "Crow", "value": "1"}, {"label": "Owl", "value": "2"}, {"label": "Suzaku", "value": "3"}], "order": 105, "text": "Style · Tobimune", "type": "combo", "value": "0"}, "sword": {"index": 0, "options": [{"label": "Enten", "value": "enten"}, {"label": "Cloud Gouger", "value": "kuregumo"}, {"label": "Magatsumi", "value": "magatsumi"}, {"label": "Kumeyuri", "value": "kumeyuri"}, {"label": "Tobimune", "value": "tobimune"}, {"label": "Koyoi", "value": "koyoi"}], "order": 100, "text": "Sword", "type": "combo", "value": "enten"}}, "groups": [{"title": "Sword", "keys": ["sword", "styleenten", "stylekuregumo", "stylemagatsumi", "stylekumeyuri", "styletobimune", "stylekoyoi", "scabbard"]}, {"title": "Camera", "keys": ["camera", "cameraenten"]}]};</script><script src="dh-bridge.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="./covers/enten-s.webp">
+<title>Kagurabachi swords</title>
+<meta name="description" content="Six Enchanted Blades from the manga Kagurabachi as 3D pixel art you can spin: Enten, Cloud Gouger, Magatsumi, Kumeyuri, Tobimune and Koyoi. An unofficial fan work.">
+<meta property="og:title" content="Kagurabachi swords, in pixel art">
+<meta property="og:description" content="Six Enchanted Blades from the manga Kagurabachi as 3D pixel art you can spin: Enten, Cloud Gouger, Magatsumi, Kumeyuri, Tobimune and Koyoi. An unofficial fan work.">
+<meta property="og:image" content="./preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b1117">
+  <style>
+    #loading {
+      position: fixed; inset: 0; z-index: 3; pointer-events: none;
+      display: grid; justify-items: center; align-content: center;
+      background: #070d14e8; color: #e8f4fa; --accent: #8adde8;
+      font: 32px/1 "Jersey 10", monospace;
+      transition: opacity .16s, visibility .16s;
+    }
+    #loading[hidden] { visibility: hidden; opacity: 0; }
+    #loading img { width: min(154px, 30vh); image-rendering: pixelated; margin-bottom: 12px; }
+    #loading small { margin-top: 6px; color: var(--accent); font-size: 19px; }
+    #loading::after {
+      content: ""; height: 4px; width: 140px; margin-top: 16px;
+      background: linear-gradient(var(--accent),var(--accent)) left / 34% 100% no-repeat #ffffff21;
+      animation: loading-slide .85s ease-in-out infinite alternate;
+    }
+    @keyframes loading-slide { to { background-position: right; } }
+    @media (prefers-reduced-motion: reduce) { #loading::after { animation: none; background-size: 100% 100%; } }
+  </style>
+  <script>
+    const settings = { forms: {} };
+    window.wallpaperPropertyListener = {
+      applyUserProperties(p) {
+        for (const key of Object.keys(p)) {
+          if (key.startsWith('style')) settings.forms[key.slice(5)] = Number(p[key].value);
+        }
+        if (p.sword) settings.sword = p.sword.value;
+        for (const key of ['camera', 'cameraenten', 'scabbard']) {
+          if (p[key]) settings[key] = p[key].value;
+        }
+        settings.apply?.(p);
+      }
+    };
+  </script>
+  <script defer src="./app.js"></script>
+  <link rel="stylesheet" href="./assets/index-CjBKfk6m.css">
+</head>
+<body>
+  <div id="loading" role="status" aria-live="polite">
+    <img alt="" src="./covers/enten-s.webp">
+    <span></span><small>Loading…</small>
+  </div>
+</body>
+</html>
+

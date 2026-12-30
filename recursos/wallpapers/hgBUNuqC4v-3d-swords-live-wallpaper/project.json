@@ -1,0 +1,320 @@
+{
+	"contentrating": "Everyone",
+	"description": "Six enchanted blades from Kagurabachi in 3D pixel art. Watch goldfish circle Enten, lightning coil around Cloud Gouger, or black wings catch fire on Tobimune.\n\nChoose from 23 styles across Enten, Cloud Gouger, Magatsumi, Kumeyuri, Tobimune and Koyoi. The animated preview shows Nishiki, Suzaku and Mei.\n\n[b]Controls[/b]\nDrag to rotate the sword. Scroll to zoom.\nOpen Wallpaper Engine properties to change the sword, style, camera view or scabbard. Choose Default to return to the starting view.\n\nRuns offline. No permanent on-screen menus.\n\n[b]Credits[/b]\nUnofficial fan adaptation for Wallpaper Engine.\nOriginal interactive artwork and code: https://kagurabachi.cobanov.dev/\nKagurabachi by Takeru Hokazono.\nTypeface: Jersey 10.\n\nClock, settings panel and DesktopHut / Lively support added. More live wallpapers: https://desktophut.com",
+	"file": "index.html",
+	"general": {
+		"properties": {
+			"camera": {
+				"condition": "sword.value !== 'enten'",
+				"index": 7,
+				"options": [
+					{
+						"label": "Default",
+						"value": "default"
+					},
+					{
+						"label": "Point",
+						"value": "point"
+					},
+					{
+						"label": "Guard",
+						"value": "guard"
+					},
+					{
+						"label": "Hilt",
+						"value": "hilt"
+					}
+				],
+				"order": 107,
+				"text": "Camera view",
+				"type": "combo",
+				"value": "default"
+			},
+			"cameraenten": {
+				"condition": "sword.value === 'enten'",
+				"index": 8,
+				"options": [
+					{
+						"label": "Default",
+						"value": "default"
+					},
+					{
+						"label": "Point",
+						"value": "point"
+					},
+					{
+						"label": "Goldfish",
+						"value": "goldfish"
+					},
+					{
+						"label": "Guard",
+						"value": "guard"
+					},
+					{
+						"label": "Hilt",
+						"value": "hilt"
+					}
+				],
+				"order": 108,
+				"text": "Camera view",
+				"type": "combo",
+				"value": "default"
+			},
+			"scabbard": {
+				"index": 9,
+				"order": 109,
+				"text": "Scabbard",
+				"type": "bool",
+				"value": false
+			},
+			"schemecolor": {
+				"order": 0,
+				"text": "ui_browse_properties_scheme_color",
+				"type": "color",
+				"value": "0 0 0"
+			},
+			"styleenten": {
+				"condition": "sword.value === 'enten'",
+				"index": 1,
+				"options": [
+					{
+						"label": "Enten",
+						"value": "0"
+					},
+					{
+						"label": "Kuro",
+						"value": "1"
+					},
+					{
+						"label": "Aka",
+						"value": "2"
+					},
+					{
+						"label": "Nishiki",
+						"value": "3"
+					}
+				],
+				"order": 101,
+				"text": "Style · Enten",
+				"type": "combo",
+				"value": "0"
+			},
+			"stylekoyoi": {
+				"condition": "sword.value === 'koyoi'",
+				"index": 6,
+				"options": [
+					{
+						"label": "Koyoi",
+						"value": "0"
+					},
+					{
+						"label": "Yuri",
+						"value": "1"
+					},
+					{
+						"label": "Mimosa",
+						"value": "2"
+					}
+				],
+				"order": 106,
+				"text": "Style · Koyoi",
+				"type": "combo",
+				"value": "0"
+			},
+			"stylekumeyuri": {
+				"condition": "sword.value === 'kumeyuri'",
+				"index": 4,
+				"options": [
+					{
+						"label": "Kumeyuri",
+						"value": "0"
+					},
+					{
+						"label": "Banquet",
+						"value": "1"
+					},
+					{
+						"label": "Play",
+						"value": "2"
+					}
+				],
+				"order": 104,
+				"text": "Style · Kumeyuri",
+				"type": "combo",
+				"value": "0"
+			},
+			"stylekuregumo": {
+				"condition": "sword.value === 'kuregumo'",
+				"index": 2,
+				"options": [
+					{
+						"label": "Kuregumo",
+						"value": "0"
+					},
+					{
+						"label": "Mei",
+						"value": "1"
+					},
+					{
+						"label": "Yui",
+						"value": "2"
+					},
+					{
+						"label": "Kou",
+						"value": "3"
+					}
+				],
+				"order": 102,
+				"text": "Style · Cloud Gouger",
+				"type": "combo",
+				"value": "0"
+			},
+			"stylemagatsumi": {
+				"condition": "sword.value === 'magatsumi'",
+				"index": 3,
+				"options": [
+					{
+						"label": "Shinuchi",
+						"value": "0"
+					},
+					{
+						"label": "Spider",
+						"value": "1"
+					},
+					{
+						"label": "Dragonfly",
+						"value": "2"
+					},
+					{
+						"label": "Centipede",
+						"value": "3"
+					},
+					{
+						"label": "Butterfly",
+						"value": "4"
+					}
+				],
+				"order": 103,
+				"text": "Style · Magatsumi",
+				"type": "combo",
+				"value": "0"
+			},
+			"styletobimune": {
+				"condition": "sword.value === 'tobimune'",
+				"index": 5,
+				"options": [
+					{
+						"label": "Tobimune",
+						"value": "0"
+					},
+					{
+						"label": "Crow",
+						"value": "1"
+					},
+					{
+						"label": "Owl",
+						"value": "2"
+					},
+					{
+						"label": "Suzaku",
+						"value": "3"
+					}
+				],
+				"order": 105,
+				"text": "Style · Tobimune",
+				"type": "combo",
+				"value": "0"
+			},
+			"sword": {
+				"index": 0,
+				"options": [
+					{
+						"label": "Enten",
+						"value": "enten"
+					},
+					{
+						"label": "Cloud Gouger",
+						"value": "kuregumo"
+					},
+					{
+						"label": "Magatsumi",
+						"value": "magatsumi"
+					},
+					{
+						"label": "Kumeyuri",
+						"value": "kumeyuri"
+					},
+					{
+						"label": "Tobimune",
+						"value": "tobimune"
+					},
+					{
+						"label": "Koyoi",
+						"value": "koyoi"
+					}
+				],
+				"order": 100,
+				"text": "Sword",
+				"type": "combo",
+				"value": "enten"
+			},
+			"dhclock": {
+				"order": 200,
+				"text": "Clock",
+				"type": "bool",
+				"value": true
+			},
+			"dhclocksize": {
+				"order": 201,
+				"text": "Clock size",
+				"type": "slider",
+				"min": 30,
+				"max": 100,
+				"value": 55,
+				"condition": "dhclock.value"
+			},
+			"dhclockpos": {
+				"order": 202,
+				"text": "Clock position",
+				"type": "combo",
+				"value": "topleft",
+				"condition": "dhclock.value",
+				"options": [
+					{
+						"label": "Top left",
+						"value": "topleft"
+					},
+					{
+						"label": "Top right",
+						"value": "topright"
+					},
+					{
+						"label": "Centre",
+						"value": "center"
+					},
+					{
+						"label": "Bottom left",
+						"value": "bottomleft"
+					}
+				]
+			},
+			"dhclock24": {
+				"order": 203,
+				"text": "24-hour clock",
+				"type": "bool",
+				"value": true,
+				"condition": "dhclock.value"
+			}
+		}
+	},
+	"preview": "preview.gif",
+	"ratingsex": "none",
+	"ratingviolence": "none",
+	"tags": [
+		"Pixel art"
+	],
+	"title": "3D Swords | Kagurabashi",
+	"type": "web",
+	"version": 0,
+	"visibility": "public"
+}

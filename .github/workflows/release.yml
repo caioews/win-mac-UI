@@ -23,10 +23,20 @@ jobs:
           cp recursos/ORIGEM.txt dist/WebView2Loader-LICENCA.txt
           curl -sSfL https://raw.githubusercontent.com/ful1e5/apple_cursor/v2.0.1/LICENSE -o dist/cursores/LICENSE.txt
           echo 'Cursores do projeto apple_cursor v2.0.1, GPL-3.0. Fonte: https://github.com/ful1e5/apple_cursor/tree/v2.0.1' > dist/cursores/ORIGEM.txt
+      - name: Wallpapers
+        run: |
+          mkdir -p dist/wallpapers
+          cp -a recursos/wallpapers/. dist/wallpapers/
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip="mac-dock-$GITHUB_REF_NAME-win64.zip"
           (cd dist && 7z a "../$zip" ./*)
-          gh release create "$GITHUB_REF_NAME" "$zip" --title "mac-dock $GITHUB_REF_NAME" --notes-from-tag
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notas.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file notas.md
+          else
+            gh release create "$GITHUB_REF_NAME" "$zip" --title "mac-dock $GITHUB_REF_NAME" --notes-from-tag
+          fi
