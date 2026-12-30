@@ -98,6 +98,8 @@ pub struct Config {
     pub wall_html: String,
     /// Título da página, para mostrar nos ajustes.
     pub wall_html_name: String,
+    /// Pausa quando as janelas cobrem a área de trabalho.
+    pub wall_cover: bool,
     /// Pausa fora da tomada.
     pub wall_battery: bool,
     /// No máximo 30 quadros por segundo.
@@ -178,6 +180,7 @@ impl Default for Config {
             wall_video: String::new(),
             wall_html: String::new(),
             wall_html_name: String::new(),
+            wall_cover: true,
             wall_battery: true,
             wall_limit: true,
             control_enabled: true,

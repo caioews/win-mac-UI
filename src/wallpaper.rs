@@ -47,8 +47,8 @@ const BAD_VIDEO: i32 = 3;
 
 // ------------------------------------------------------------------ processo principal
 
-/// Tipo, arquivo, pausa na bateria e limite de quadros.
-type Key = (u32, String, bool, bool);
+/// Tipo, arquivo, pausa com a tela coberta, pausa na bateria e limite de quadros.
+type Key = (u32, String, bool, bool, bool);
 
 thread_local! {
     static CHILD: RefCell<Option<(Child, Key)>> = const { RefCell::new(None) };
@@ -60,7 +60,7 @@ pub fn apply() {
     if !c.wall_enabled || c.wall_file().is_empty() {
         return destroy();
     }
-    let key = (c.wall_kind, c.wall_file().to_string(), c.wall_battery, c.wall_limit);
+    let key = (c.wall_kind, c.wall_file().to_string(), c.wall_cover, c.wall_battery, c.wall_limit);
     // Entre vídeos, o mesmo processo continua; com página envolvida, começa outro.
     let swap = |old: &Key| (old.0, &old.1) != (key.0, &key.1) && (old.0 == 1 || key.0 == 1);
     if CHILD.with(|s| s.borrow().as_ref().is_some_and(|(_, old)| swap(old))) {
@@ -94,6 +94,17 @@ pub fn destroy() {
     if let Some((mut c, _)) = CHILD.with(|s| s.borrow_mut().take()) {
         let _ = c.kill();
         let _ = c.wait();
+    }
+}
+
+/// Anota em `wallpaper.log`, ao lado do programa, por que algo falhou.
+pub fn log(why: &str) {
+    use std::io::Write;
+    let file = config::exe_dir().join("wallpaper.log");
+    let fresh = std::fs::metadata(&file).map_or(true, |m| m.len() > 64 * 1024);
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).append(!fresh).truncate(fresh).open(file) {
+        let _ = writeln!(f, "{:04}-{:02}-{:02} {:02}:{:02}:{:02} {why}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     }
 }
 
@@ -212,6 +223,8 @@ struct Host {
     /// `None`: a página ou o vídeo ainda não sabe se deve rodar.
     playing: Option<bool>,
     display_on: bool,
+    /// Pausar com a tela coberta.
+    cover: bool,
     /// Pausar na bateria.
     battery: bool,
 }
@@ -282,7 +295,7 @@ impl Host {
         if self.tx.is_none() {
             crate::web::let_mouse_through();
         }
-        let play = self.display_on && !saving_power(self.battery) && !locked() && desktop_visible(self.parent);
+        let play = self.display_on && !saving_power(self.battery) && !locked() && (!self.cover || desktop_visible(self.parent));
         if self.playing != Some(play) {
             self.playing = Some(play);
             match &self.tx {
@@ -292,8 +305,15 @@ impl Host {
         }
     }
 
+    /// Ainda vale tentar de novo?
+    fn retry(&mut self) -> bool {
+        self.restarts += 1;
+        self.restarts <= 3
+    }
+
     fn load(&mut self) {
         let c = config::get();
+        self.cover = c.wall_cover;
         self.battery = c.wall_battery;
         match &self.tx {
             Some(tx) => drop(tx.send(Msg::Load(PathBuf::from(c.wall_video), c.wall_limit))),
@@ -307,6 +327,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         WM_TIMER => {
             if wp.0 == T_RESTART {
                 let _ = KillTimer(h, T_RESTART);
+                crate::web::close();
                 open_page(h);
                 with(|s| s.attach());
             }
@@ -352,6 +373,17 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             });
         }
         WM_FAIL => {
+            // Ao iniciar o Windows, o Explorer pode recriar a área de trabalho no meio da abertura: basta
+            // pôr janelas novas. Outras falhas da página ganham algumas tentativas antes do aviso.
+            if with(|s| s.tx.is_none() && s.views.iter().any(|v| !IsWindow(v.hwnd).as_bool())) == Some(true) {
+                with(|s| s.check());
+                return LRESULT(0);
+            }
+            if with(|s| s.tx.is_none() && s.retry()) == Some(true) {
+                SetTimer(h, T_RESTART, 2000, None);
+                return LRESULT(0);
+            }
+            log(&format!("desistiu de abrir {}", config::get().wall_file()));
             with(|s| {
                 for v in &s.views {
                     let _ = ShowWindow(v.hwnd, SW_HIDE);
@@ -366,11 +398,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         }
         WM_LOST => {
             // Tenta de novo algumas vezes; depois disso, fica o papel de parede comum.
-            if with(|s| {
-                s.restarts += 1;
-                s.restarts <= 3
-            }) == Some(true)
-            {
+            if with(|s| s.retry()) == Some(true) {
                 SetTimer(h, T_RESTART, 2000, None);
             } else {
                 PostQuitMessage(0);
@@ -442,7 +470,7 @@ pub fn run(parent: u32) {
         });
         let page = tx.is_none();
 
-        HOST.with(|h| *h.borrow_mut() = Some(Host { main, parent, views: vec![], tx, restarts: 0, ready: false, playing: None, display_on: true, battery: false }));
+        HOST.with(|h| *h.borrow_mut() = Some(Host { main, parent, views: vec![], tx, restarts: 0, ready: false, playing: None, display_on: true, cover: true, battery: false }));
         if page {
             open_page(main);
         }

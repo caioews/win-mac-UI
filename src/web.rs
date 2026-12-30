@@ -28,22 +28,45 @@ const LOADER: &[u8] = include_bytes!("../recursos/WebView2Loader.dll");
 const ARGS: &str = "--host-resolver-rules=\"MAP * ~NOTFOUND\" --disable-background-networking --disable-component-update \
     --renderer-process-limit=1 --autoplay-policy=no-user-gesture-required";
 
-/// Controla o ritmo dos quadros de qualquer página. `__md(rodar, intervalo)`; pausada, a última
-/// imagem continua na tela. Os primeiros quadros sempre saem, para a tela não ficar vazia. Com o
-/// limite ligado, os cenários são desenhados sem a ampliação do Windows (os textos não mudam). A pausa inclui as
-/// animações CSS e os vídeos, menos nos 3 primeiros segundos; `setInterval` fica de fora.
-const SCRIPT: &str = r#"(()=>{
-const raf=window.requestAnimationFrame.bind(window),later=window.setTimeout.bind(window);
+/// Ritmo dos quadros, igual na página e nos workers dela.
+const FRAMES: &str = r#"const raf=self.requestAnimationFrame.bind(self),later=self.setTimeout.bind(self);
 let q=new Map(),cur=null,n=0,want=true,gap=GAP,last=0,armed=false,seen=0;
 const on=()=>want||seen<30;
 const arm=()=>{if(armed||!on()||!q.size)return;armed=true;
  const w=gap?last+gap-performance.now()-4:0;w>4?later(()=>raf(tick),w):raf(tick);};
 const tick=t=>{armed=false;if(!on())return;if(gap&&t-last<gap-2)return arm();
  last=t;seen++;cur=q;q=new Map();for(const f of cur.values()){try{f(t)}catch(e){console.error(e)}}cur=null;arm();};
-window.requestAnimationFrame=f=>{q.set(++n,f);arm();return n;};
-window.cancelAnimationFrame=i=>{q.delete(i);cur&&cur.delete(i);};
+self.requestAnimationFrame=f=>{q.set(++n,f);arm();return n;};
+self.cancelAnimationFrame=i=>{q.delete(i);cur&&cur.delete(i);};"#;
+
+/// Posto no início dos workers que a página cria a partir de um `Blob`: eles têm quadros próprios.
+/// Os criados a partir de um arquivo ficam de fora.
+const WORKER: &str = r#"(()=>{if(!self.requestAnimationFrame)return;
+FRAMES
+const line=new BroadcastChannel('__md');line.onmessage=e=>{if(Array.isArray(e.data)){[want,gap]=e.data;arm();}};line.postMessage('?');
+})();"#;
+
+/// Código posto em cada página antes de qualquer outro.
+fn script(limit: bool) -> String {
+    let fill = |s: &str| s.replace("FRAMES", FRAMES).replace("GAP", &gap(limit).to_string());
+    let worker = fill(WORKER).replace('`', "\\`").replace("${", "\\${");
+    fill(SCRIPT).replace("WCODE", &format!("`{worker}`"))
+}
+
+/// Controla o ritmo dos quadros de qualquer página. `__md(rodar, intervalo)`; pausada, a última
+/// imagem continua na tela. Os primeiros quadros sempre saem, para a tela não ficar vazia. Com o
+/// limite ligado, os cenários são desenhados sem a ampliação do Windows (os textos não mudam). A pausa inclui as
+/// animações CSS e os vídeos, menos nos 3 primeiros segundos; `setInterval` fica de fora.
+const SCRIPT: &str = r#"(()=>{
+FRAMES
 window.wallpaperRegisterAudioListener=()=>{};
-Object.defineProperty(window,'__md',{value:(w,g)=>{const c=!g!==!gap;want=w;gap=g;c&&window.dispatchEvent(new Event('resize'));arm();still();
+const WORKER=WCODE,made=new Map(),create=URL.createObjectURL,revoke=URL.revokeObjectURL,Base=window.Worker,line=new BroadcastChannel('__md');
+line.onmessage=e=>{if(e.data==='?')line.postMessage([want,gap]);};
+URL.createObjectURL=function(b){const u=create.call(URL,b);b instanceof Blob&&made.set(u,b);return u;};
+URL.revokeObjectURL=function(u){made.delete(u);return revoke.call(URL,u);};
+window.Worker=class Worker extends Base{constructor(u,o){const b=made.get(String(u));if(!b)return void super(u,o);
+ const w=create.call(URL,new Blob([WORKER,'\n',b],{type:b.type||'text/javascript'}));super(w,o);later(()=>revoke.call(URL,w),10000);}};
+Object.defineProperty(window,'__md',{value:(w,g)=>{const c=!g!==!gap;want=w;gap=g;c&&window.dispatchEvent(new Event('resize'));arm();still();line.postMessage([w,g]);
  for(let i=0;i<window.length;i++)try{window[i].__md(w,g)}catch(e){}}});
 const play=HTMLMediaElement.prototype.play,held=new Set();let stopped=false,started=[];
 HTMLMediaElement.prototype.play=function(){if(stopped){held.add(this);return Promise.resolve();}
@@ -97,9 +120,11 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
 
 /// Mensagens que a janela `main` recebe: página pronta, falha ao abrir e motor encerrado.
 pub fn open(main: HWND, file: &Path, limit: bool, (ready, fail, lost): (u32, u32, u32)) {
+    // A contagem continua, para respostas da abertura anterior não valerem para esta.
+    let turn = with(|s| s.turn + 1).unwrap_or(0);
     let s = State {
         main, ready, fail, lost, file: file.into(), env: None, windows: vec![], views: vec![],
-        turn: 0, play: true, limit, held: false, over: None, moved: None,
+        turn, play: true, limit, held: false, over: None, moved: None,
     };
     WEB.with(|w| *w.borrow_mut() = Some(s));
     start(3);
@@ -113,14 +138,23 @@ fn post(pick: fn(&State) -> u32) {
     }
 }
 
+/// Registra o motivo e avisa a janela principal, a menos que as janelas já tenham sido trocadas.
+fn failed(turn: Option<u32>, why: String) {
+    let old = turn.is_some_and(|t| with(|s| s.turn) != Some(t));
+    crate::wallpaper::log(&format!("{why}{}", if old { " (tentativa já substituída)" } else { "" }));
+    if !old {
+        post(|s| s.fail);
+    }
+}
+
 fn start(tries: u32) {
     // Uma execução anterior pode ainda estar liberando a pasta de dados.
-    let again = move || {
+    let again = move |why: String| {
         if tries > 1 {
             std::thread::sleep(Duration::from_millis(700));
             start(tries - 1);
         } else {
-            post(|s| s.fail);
+            failed(None, why);
         }
     };
     let done = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |r, env| {
@@ -129,12 +163,12 @@ fn start(tries: u32) {
                 with(|s| s.env = Some(e));
                 create();
             }
-            None => again(),
+            None => again(format!("o motor não abriu: {r:?}")),
         }
         Ok(())
     }));
-    if unsafe { environment(&done) }.is_err() {
-        again();
+    if let Err(e) = unsafe { environment(&done) } {
+        again(format!("o motor não carregou: {e}"));
     }
 }
 
@@ -188,14 +222,14 @@ fn create() {
                 }
                 return Ok(());
             }
-            match c.filter(|_| r.is_ok()).ok_or_else(|| E_FAIL.into()).and_then(|c| unsafe { setup(h, rect, c) }) {
+            match r.and_then(|_| c.ok_or_else(|| E_FAIL.into())).and_then(|c| unsafe { setup(h, rect, c) }) {
                 Ok(v) => drop(with(|s| s.views.push(v))),
-                Err(_) => post(|s| s.fail),
+                Err(e) => failed(Some(turn), format!("a janela da página não abriu: {e}")),
             }
             Ok(())
         }));
-        if unsafe { env.CreateCoreWebView2CompositionController(h, &done) }.is_err() {
-            post(|s| s.fail);
+        if let Err(e) = unsafe { env.CreateCoreWebView2CompositionController(h, &done) } {
+            failed(Some(turn), format!("a janela da página não foi criada: {e}"));
         }
     }
 }
@@ -269,23 +303,27 @@ unsafe fn setup(h: HWND, rect: RECT, mouse: ICoreWebView2CompositionController) 
         if a.is_some_and(|a| a.ProcessFailedKind(&mut k).is_ok())
             && matches!(k, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)
         {
+            crate::wallpaper::log(&format!("o motor foi encerrado (tipo {})", k.0));
             post(|s| s.lost);
         }
         Ok(())
     })), &mut t)?;
-    page.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(|_, a| {
+    let turn = with(|s| s.turn);
+    page.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, a| {
         let mut ok = BOOL(0);
-        if a.is_some_and(|a| a.IsSuccess(&mut ok).is_ok()) && ok.as_bool() {
+        if a.as_ref().is_some_and(|a| a.IsSuccess(&mut ok).is_ok()) && ok.as_bool() {
             let_mouse_through();
             tell();
             post(|s| s.ready);
         } else {
-            post(|s| s.fail);
+            let mut e = COREWEBVIEW2_WEB_ERROR_STATUS::default();
+            let _ = a.map(|a| a.WebErrorStatus(&mut e));
+            failed(turn, format!("a página não carregou (erro {})", e.0));
         }
         Ok(())
     })), &mut t)?;
     let limit = with(|s| s.limit) == Some(true);
-    page.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(SCRIPT.replace("GAP", &gap(limit).to_string())), None)?;
+    page.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(script(limit)), None)?;
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     page.Navigate(&HSTRING::from(format!("{base}{}", encode(&name))))?;
     Ok(View { mouse, ctl, page, rect, _visual: (dev, target, visual) })
@@ -435,6 +473,13 @@ mod tests {
         assert_eq!(encode("índex 1.html"), "%C3%ADndex%201.html");
         assert_eq!(host_of(Path::new("C:\\A")), host_of(Path::new("c:\\a")));
         assert_ne!(host_of(Path::new("C:\\A")), host_of(Path::new("C:\\B")));
+    }
+
+    #[test]
+    fn script_is_filled_in() {
+        let s = script(true);
+        assert!(!["FRAMES", "GAP", "WCODE"].iter().any(|m| s.contains(m)));
+        assert_eq!(s.matches("gap=33.3").count(), 2);
     }
 
     #[test]

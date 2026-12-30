@@ -208,6 +208,7 @@ fn groups(page: usize, c: &Config) -> Vec<Vec<(&'static str, &'static str, Ctl, 
                     ("Buscar live wallpapers", "desktophut.com", Button("Abrir site", find_wallpapers), true),
                 ],
                 vec![
+                    ("Pausar com janela em tela cheia", "", Toggle(|c| &mut c.wall_cover), on),
                     ("Pausar na bateria", "", Toggle(|c| &mut c.wall_battery), on),
                     ("Limitar a 30 quadros por segundo", "", Toggle(|c| &mut c.wall_limit), on),
                 ],
