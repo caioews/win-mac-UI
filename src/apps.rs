@@ -304,8 +304,10 @@ pub fn activate(h: HWND) {
 
 pub fn activate_now(h: HWND) {
     unsafe {
-        if IsIconic(h).as_bool() {
-            let _ = ShowWindowAsync(h, SW_RESTORE);
+        // O Windows recusa o pedido para programas em modo administrador; este outro comando,
+        // parecido com o Alt+Tab, é aceito.
+        if IsIconic(h).as_bool() && !ShowWindowAsync(h, SW_RESTORE).as_bool() {
+            return SwitchToThisWindow(h, TRUE);
         }
         let _ = SetForegroundWindow(h);
     }
